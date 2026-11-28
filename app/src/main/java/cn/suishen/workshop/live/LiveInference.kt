@@ -95,7 +95,7 @@ internal class LiveInference(
         else null
 
     fun observe(bitmap: Bitmap, ms: Long, mirror: Boolean = false): Observation =
-        BitmapImageBuilder(bitmap).build().use { image ->
+        BitmapImageBuilder(bitmap.copy(Bitmap.Config.ARGB_8888, false)).build().use { image ->
             val aspect = bitmap.width.toDouble() / bitmap.height
             when {
                 gesture != null -> {

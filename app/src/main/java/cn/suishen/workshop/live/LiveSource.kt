@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import cn.suishen.workshop.Models
+import cn.suishen.workshop.VideoFrames
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.*
@@ -203,16 +204,39 @@ internal suspend fun analyzeClip(
                 ) {
                     "素材没有可解码的视频轨道"
                 }
+                val timeline =
+                    if (uri == null) VideoFrames.fromAsset(ctx, "demo/desk.webm")
+                    else VideoFrames.from(ctx, uri)
+                val w =
+                    reader
+                        .extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                        ?.toIntOrNull() ?: 640
+                val h =
+                    reader
+                        .extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                        ?.toIntOrNull() ?: 640
+                val rotation =
+                    reader
+                        .extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                        ?.toIntOrNull() ?: 0
+                val scale = 640.0 / maxOf(w, h, 1)
+                val sw = ((if (rotation % 180 == 0) w else h) * scale).toInt().coerceAtLeast(1)
+                val sh = ((if (rotation % 180 == 0) h else w) * scale).toInt().coerceAtLeast(1)
                 var decoded = 0
-                for (t in 0L until duration step 150L) {
+                var previous = -1L
+                for (requested in 0L until duration step 150L) {
                     currentCoroutineContext().ensureActive()
+                    val pts = timeline.closestUs(requested * 1000)
+                    val t = pts / 1000
+                    if (t <= previous) continue
+                    previous = t
                     val started = SystemClock.elapsedRealtime()
                     val bitmap =
                         reader.getScaledFrameAtTime(
-                            t * 1000,
+                            pts,
                             MediaMetadataRetriever.OPTION_CLOSEST,
-                            640,
-                            640,
+                            sw,
+                            sh,
                         )
                     if (bitmap == null)
                         withContext(Dispatchers.Main) { receive(Observation("无法读取本帧"), t, null) }

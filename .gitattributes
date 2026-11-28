@@ -1,1 +1,19 @@
+* text=auto
+gradlew text eol=lf
+*.bat text eol=crlf
+*.aar binary
+*.jar binary
+*.onnx binary
+*.task binary
+*.tflite binary
+*.fst binary
+*.bin binary
+*.docx binary
+*.png binary
+*.jpg binary
+*.webp binary
+*.webm binary
+*.wav binary
+*.mp4 binary
+app/src/main/assets/models/** binary
 app/src/main/assets/models/clip/clip_multilingual_text_q8.onnx filter=lfs diff=lfs merge=lfs -text

@@ -1,0 +1,333 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "id": "pose",
+      "title": "人体姿态",
+      "use": "排练与健身计数",
+      "bundled": true,
+      "files": [
+        {
+          "file": "pose_landmarker_lite.task",
+          "bytes": 5777746,
+          "sha256": "59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a",
+          "url": "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+          "license": "Apache-2.0",
+          "source": "https://huggingface.co/litert-community/MediaPipe-PoseLandmarker-Lite"
+        }
+      ]
+    },
+    {
+      "id": "hand",
+      "title": "手部关键点",
+      "use": "手势与隔空画板",
+      "bundled": true,
+      "files": [
+        {
+          "file": "hand_landmarker.task",
+          "bytes": 7819105,
+          "sha256": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+          "url": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+          "license": "Apache-2.0",
+          "source": "https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full"
+        }
+      ]
+    },
+    {
+      "id": "object",
+      "title": "物件检测",
+      "use": "盘点、道具轨迹与素材索引",
+      "bundled": true,
+      "files": [
+        {
+          "file": "efficientdet_lite0.tflite",
+          "bytes": 13836895,
+          "sha256": "40338edf5ec70d43e318b0a716a84d4564cd1802759a7a07170c7e43796dbf58",
+          "url": "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite",
+          "license": "Apache-2.0",
+          "source": "https://huggingface.co/litert-community/MediaPipe-ObjectDetector-EfficientDet-Lite0"
+        }
+      ]
+    },
+    {
+      "id": "face",
+      "title": "人脸与表情",
+      "use": "人像构图与动捕",
+      "bundled": true,
+      "files": [
+        {
+          "file": "face_landmarker.task",
+          "bytes": 3758596,
+          "sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+          "url": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+          "license": "Apache-2.0",
+          "source": "https://huggingface.co/litert-community/MediaPipe-FaceLandmarker"
+        }
+      ]
+    },
+    {
+      "id": "gesture",
+      "title": "手势识别",
+      "use": "张掌和握拳提词",
+      "bundled": true,
+      "files": [
+        {
+          "file": "gesture_recognizer.task",
+          "bytes": 8373440,
+          "sha256": "97952348cf6a6a4915c2ea1496b4b37ebabc50cbbf80571435643c455f2b0482",
+          "url": "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task",
+          "license": "Apache-2.0",
+          "source": "https://huggingface.co/litert-community/MediaPipe-GestureRecognizer"
+        }
+      ]
+    },
+    {
+      "id": "selfie",
+      "title": "人像分割",
+      "use": "证件照换底",
+      "bundled": true,
+      "files": [
+        {
+          "file": "selfie_multiclass_256x256.tflite",
+          "bytes": 16371837,
+          "sha256": "c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0",
+          "url": "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite",
+          "license": "Apache-2.0",
+          "source": "https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Multiclass"
+        }
+      ]
+    },
+    {
+      "id": "sticker",
+      "title": "交互式分割",
+      "use": "点选透明贴纸",
+      "bundled": true,
+      "files": [
+        {
+          "file": "magic_touch.tflite",
+          "bytes": 6227884,
+          "sha256": "e24338a717c1b7ad8d159666677ef400babb7f33b8ad60c4d96db4ecf694cd25",
+          "url": "https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite",
+          "license": "Apache-2.0",
+          "source": "https://huggingface.co/litert-community/MediaPipe-InteractiveSegmenter"
+        }
+      ]
+    },
+    {
+      "id": "classifier",
+      "title": "图片分类",
+      "use": "素材索引标签",
+      "bundled": true,
+      "files": [
+        {
+          "file": "efficientnet_lite0.tflite",
+          "bytes": 5434517,
+          "sha256": "bc2ffe19c1118de0c0c2a9088992da5589722656e0fba81421385300a4a34b16",
+          "url": "https://storage.googleapis.com/mediapipe-models/image_classifier/efficientnet_lite0/int8/1/efficientnet_lite0.tflite",
+          "license": "Apache-2.0",
+          "source": "https://huggingface.co/litert-community/MediaPipe-ImageClassifier-EfficientNet-Lite0"
+        }
+      ]
+    },
+    {
+      "id": "image-embedder",
+      "title": "图片特征",
+      "use": "参考图检索",
+      "bundled": true,
+      "files": [
+        {
+          "file": "mobilenet_v3_small.tflite",
+          "bytes": 4117670,
+          "sha256": "bbbb4c51a55a53905af1daec995ca1aae355046f8839bb8c9f5ce9271394bc40",
+          "url": "https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite",
+          "license": "Apache-2.0",
+          "source": "https://huggingface.co/litert-community/MediaPipe-ImageEmbedder-MobileNet-V3-Small"
+        }
+      ]
+    },
+    {
+      "id": "asr",
+      "title": "中英语音转写",
+      "use": "双语 Zipformer 离线字幕",
+      "bundled": true,
+      "files": [
+        {
+          "file": "decoder-epoch-99-avg-1.onnx",
+          "bytes": 13877276,
+          "sha256": "89be509a83175261695bdef5fd1c7b9ab1129a663d1284e7ba9f8507b21e0906",
+          "url": "https://huggingface.co/csukuangfj/k2fsa-zipformer-bilingual-zh-en-t/resolve/e2382758de9a0219b4efe682b95af30b399db3b8/exp/32/decoder-epoch-99-avg-1.onnx",
+          "license": "Apache-2.0",
+          "source": "sherpa-onnx-streaming-zipformer-small-bilingual-zh-en-2023-02-16/decoder-epoch-99-avg-1.onnx"
+        },
+        {
+          "file": "encoder-epoch-99-avg-1.int8.onnx",
+          "bytes": 42980793,
+          "sha256": "db6f51551762e40e549166fe041ea3e45464370b595e9ad23f06478ec3794fbb",
+          "url": "https://huggingface.co/csukuangfj/k2fsa-zipformer-bilingual-zh-en-t/resolve/e2382758de9a0219b4efe682b95af30b399db3b8/exp/32/encoder-epoch-99-avg-1.int8.onnx",
+          "license": "Apache-2.0",
+          "source": "sherpa-onnx-streaming-zipformer-small-bilingual-zh-en-2023-02-16/encoder-epoch-99-avg-1.int8.onnx"
+        },
+        {
+          "file": "joiner-epoch-99-avg-1.int8.onnx",
+          "bytes": 3228485,
+          "sha256": "bdda356d6f9b8c2d7cee9ee0e26075fa537490f7fd06520be408d287073667b9",
+          "url": "https://huggingface.co/csukuangfj/k2fsa-zipformer-bilingual-zh-en-t/resolve/e2382758de9a0219b4efe682b95af30b399db3b8/exp/32/joiner-epoch-99-avg-1.int8.onnx",
+          "license": "Apache-2.0",
+          "source": "sherpa-onnx-streaming-zipformer-small-bilingual-zh-en-2023-02-16/joiner-epoch-99-avg-1.int8.onnx"
+        },
+        {
+          "file": "tokens.txt",
+          "bytes": 56317,
+          "sha256": "a8e0e4ec53810e433789b54a5c0134a7eaa2ffca595a6334d54c00da858841d3",
+          "url": "https://huggingface.co/csukuangfj/k2fsa-zipformer-bilingual-zh-en-t/resolve/e2382758de9a0219b4efe682b95af30b399db3b8/data/lang_char_bpe/tokens.txt",
+          "license": "Apache-2.0",
+          "source": "sherpa-onnx-streaming-zipformer-small-bilingual-zh-en-2023-02-16/tokens.txt"
+        }
+      ]
+    },
+    {
+      "id": "tts",
+      "title": "普通话合成",
+      "use": "AISHELL-3 VITS 多音色",
+      "bundled": true,
+      "files": [
+        {
+          "file": "date.fst",
+          "bytes": 59154,
+          "sha256": "eb8aa079ae3cb81d8f4404992f39d61a0cb990947512b5b8d1e54d1f6980e718",
+          "url": "https://huggingface.co/csukuangfj/icefall-tts-aishell3-vits-low-2024-04-06/resolve/57345c004e13ed640e408c4c29ab56187b18f065/data/date.fst",
+          "license": "Apache-2.0",
+          "source": "vits-icefall-zh-aishell3/date.fst"
+        },
+        {
+          "file": "lexicon.txt",
+          "bytes": 2042943,
+          "sha256": "ab2e61d357551e7b24ddd965d924aca784c20165ff58c150794e539c6b5e9e35",
+          "url": "https://huggingface.co/csukuangfj/icefall-tts-aishell3-vits-low-2024-04-06/resolve/57345c004e13ed640e408c4c29ab56187b18f065/data/lexicon.txt",
+          "license": "Apache-2.0",
+          "source": "vits-icefall-zh-aishell3/lexicon.txt"
+        },
+        {
+          "file": "model.onnx",
+          "bytes": 30482262,
+          "sha256": "5511d651b7840c0a93a6bbfd4afd070a2c7f39ca1ec3ff2ecd73191519bbb852",
+          "url": "https://huggingface.co/csukuangfj/icefall-tts-aishell3-vits-low-2024-04-06/resolve/57345c004e13ed640e408c4c29ab56187b18f065/exp/vits-epoch-960.onnx",
+          "license": "Apache-2.0",
+          "source": "vits-icefall-zh-aishell3/model.onnx"
+        },
+        {
+          "file": "number.fst",
+          "bytes": 64482,
+          "sha256": "743f402181fcfebf76cc2f0546b71fa26476e626fbe4e460fb7b4c3a7a8bd5bd",
+          "url": "https://huggingface.co/csukuangfj/icefall-tts-aishell3-vits-low-2024-04-06/resolve/57345c004e13ed640e408c4c29ab56187b18f065/data/number.fst",
+          "license": "Apache-2.0",
+          "source": "vits-icefall-zh-aishell3/number.fst"
+        },
+        {
+          "file": "phone.fst",
+          "bytes": 88630,
+          "sha256": "1ac2b6fa56b1442320c4de7db08353bab8963a2b57f365eebcdd3a2d3562f8d7",
+          "url": "https://huggingface.co/csukuangfj/icefall-tts-aishell3-vits-low-2024-04-06/resolve/57345c004e13ed640e408c4c29ab56187b18f065/data/phone.fst",
+          "license": "Apache-2.0",
+          "source": "vits-icefall-zh-aishell3/phone.fst"
+        },
+        {
+          "file": "tokens.txt",
+          "bytes": 1671,
+          "sha256": "50b45a7b7de1752fd3c7b4755661c285f1547f59186eca2281089a81307ad953",
+          "url": "https://huggingface.co/csukuangfj/icefall-tts-aishell3-vits-low-2024-04-06/resolve/57345c004e13ed640e408c4c29ab56187b18f065/data/tokens.txt",
+          "license": "Apache-2.0",
+          "source": "vits-icefall-zh-aishell3/tokens.txt"
+        }
+      ]
+    },
+    {
+      "id": "sound",
+      "title": "环境声音",
+      "use": "YAMNet 声音事件识别",
+      "bundled": true,
+      "files": [
+        {
+          "file": "yamnet.tflite",
+          "bytes": 4126810,
+          "sha256": "10c95ea3eb9a7bb4cb8bddf6feb023250381008177ac162ce169694d05c317de",
+          "url": "https://storage.googleapis.com/download.tensorflow.org/models/tflite/task_library/audio_classification/android/lite-model_yamnet_classification_tflite_1.tflite",
+          "license": "Apache-2.0",
+          "source": "https://storage.googleapis.com/download.tensorflow.org/models/tflite/task_library/audio_classification/android/lite-model_yamnet_classification_tflite_1.tflite"
+        }
+      ]
+    },
+    {
+      "id": "clip",
+      "title": "跨语言图文检索",
+      "use": "中文描述、参考图与视频帧",
+      "bundled": true,
+      "files": [
+        {
+          "file": "clip_vision_q8.onnx",
+          "bytes": 89117001,
+          "sha256": "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299",
+          "url": "https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/onnx/vision_model_quantized.onnx",
+          "license": "MIT",
+          "source": "https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/onnx/vision_model_quantized.onnx"
+        },
+        {
+          "file": "clip_multilingual_text_q8.onnx",
+          "bytes": 135336307,
+          "sha256": "3bed77e83926519660b5c0833cb3321cfde952331edec4f7d501c7d384b8a8a7",
+          "url": "https://huggingface.co/sentence-transformers/clip-ViT-B-32-multilingual-v1/resolve/58edf8cada9e398793dca955574a48cbb7f18be2/onnx/model_qint8_arm64.onnx",
+          "license": "Apache-2.0",
+          "source": "https://huggingface.co/sentence-transformers/clip-ViT-B-32-multilingual-v1/resolve/58edf8cada9e398793dca955574a48cbb7f18be2/onnx/model_qint8_arm64.onnx"
+        },
+        {
+          "file": "text_projection_512x768_f32le.bin",
+          "bytes": 1572864,
+          "sha256": "e5f6548cbcef6c62631b3946d89042ab4c8451762c7bb0a3be11eb6c480b686d",
+          "url": "",
+          "license": "Apache-2.0",
+          "source": "https://huggingface.co/sentence-transformers/clip-ViT-B-32-multilingual-v1/resolve/58edf8cada9e398793dca955574a48cbb7f18be2/2_Dense/model.safetensors"
+        },
+        {
+          "file": "vocab.txt",
+          "bytes": 995526,
+          "sha256": "fe0fda7c425b48c516fc8f160d594c8022a0808447475c1a7c6d6479763f310c",
+          "url": "https://huggingface.co/sentence-transformers/clip-ViT-B-32-multilingual-v1/resolve/58edf8cada9e398793dca955574a48cbb7f18be2/vocab.txt",
+          "license": "Apache-2.0",
+          "source": "https://huggingface.co/sentence-transformers/clip-ViT-B-32-multilingual-v1/resolve/58edf8cada9e398793dca955574a48cbb7f18be2/vocab.txt"
+        }
+      ]
+    },
+    {
+      "id": "language-zh",
+      "title": "本机中文指令模型",
+      "use": "可选 · Qwen2.5 0.5B 动作拆解与文字整理",
+      "bundled": false,
+      "files": [
+        {
+          "file": "qwen.task",
+          "bytes": 546660344,
+          "sha256": "e608953f169aeb1bd7b9155fec2559825e08453fc209b84eda3a781ed0452fd2",
+          "url": "https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/resolve/49bfd323c25c9dae2118906e1f3ffd16e0729b13/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
+          "license": "Apache-2.0",
+          "source": "https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct"
+        }
+      ]
+    },
+    {
+      "id": "lang-id",
+      "title": "文本语言识别",
+      "use": "笔记与工单的语言标记",
+      "bundled": true,
+      "files": [
+        {
+          "file": "language_detector.tflite",
+          "bytes": 315294,
+          "sha256": "7db4f23dfe1ad8966b050b419a865da451143fd43eb6b606a256aadeeb1e5417",
+          "url": "https://huggingface.co/litert-community/MediaPipe-LanguageDetector/resolve/58112979e05eaf888cfd26e5924a4b9743bfd99f/language_detector.tflite",
+          "license": "Apache-2.0",
+          "source": "https://huggingface.co/litert-community/MediaPipe-LanguageDetector"
+        }
+      ]
+    }
+  ]
+}

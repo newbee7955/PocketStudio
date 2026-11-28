@@ -7,4 +7,5 @@ local.properties
 *.jks
 *.keystore
 .work/
+交付/
 .superpowers/
