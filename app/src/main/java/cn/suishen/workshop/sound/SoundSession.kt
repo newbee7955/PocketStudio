@@ -16,6 +16,7 @@ internal class SoundSession(private val ctx: Context, private val scope: Corouti
     var playing by mutableStateOf(false)
         private set
     val activeMic = AtomicBoolean(false)
+    private val micToken = java.util.UUID.randomUUID().toString()
     private var worker: Job? = null
     private var player: MediaPlayer? = null
     private var focus: AudioFocusRequest? = null
@@ -36,6 +37,7 @@ internal class SoundSession(private val ctx: Context, private val scope: Corouti
             catch (e: LinkageError) { message = "此设备无法加载本机语音运行库" }
             finally {
                 if (activeMic.getAndSet(false) || !playing) abandonFocus()
+                MicLease.shared.release(micToken)
                 activity = ""
             }
         }
@@ -58,6 +60,7 @@ internal class SoundSession(private val ctx: Context, private val scope: Corouti
         focus = request
     }
     fun startMic() {
+        check(MicLease.shared.take(micToken)) { "另一次监听或录音正在使用麦克风，请先停止" }
         takeFocus(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
         activeMic.set(true)
     }

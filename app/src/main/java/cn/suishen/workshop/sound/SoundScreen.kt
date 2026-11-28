@@ -2,6 +2,9 @@ package cn.suishen.workshop.sound
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -10,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -32,6 +36,9 @@ private fun SoundEditor(id: String, draftKey: String, store: StudioStore, existi
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val session = remember { SoundSession(ctx, scope) }
+    val ambient by AmbientMonitor.status.collectAsState()
+    var continuous by rememberSaveable { mutableStateOf(false) }
+    var notificationSettings by rememberSaveable { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var draft by remember { mutableStateOf(SoundDraft.restore(id, store.draft(draftKey), existing, upstream)) }
     fun update(next: SoundDraft) {
@@ -112,11 +119,40 @@ private fun SoundEditor(id: String, draftKey: String, store: StudioStore, existi
             }
         }
     }
+    fun startBackground() {
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            session.message = "请返回工具页后重新开始后台监听。"
+            return
+        }
+        if (!AmbientMonitor.notificationsVisible(ctx)) {
+            notificationSettings = true
+            session.message = "请允许显示环境声监听通知，以便在通知栏停止。也可以选择仅前台监听。"
+            return
+        }
+        try {
+            session.stopPlayback()
+            AmbientMonitor.start(ctx, draft, existing, draftKey)
+            notificationSettings = false
+            session.message = ""
+        } catch (e: Exception) { session.message = e.localizedMessage ?: "无法启动后台监听" }
+    }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startBackground() else {
+            notificationSettings = true
+            session.message = "通知权限未开启。可到通知设置开启，或选择仅前台监听。"
+        }
+    }
+    fun afterMicPermission() {
+        if (id != "env" || !continuous) { beginMic(); return }
+        if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else startBackground()
+    }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) beginMic() else session.message = "麦克风权限未开启，可导入本机音频或使用朗读示例。"
+        if (granted) afterMicPermission() else session.message = "麦克风权限未开启，可导入本机音频或使用朗读示例。"
     }
     fun askMic() {
-        if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginMic()
+        if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) afterMicPermission()
         else permission.launch(Manifest.permission.RECORD_AUDIO)
     }
     fun save() = session.run("保存作品") {
@@ -140,7 +176,25 @@ private fun SoundEditor(id: String, draftKey: String, store: StudioStore, existi
         store.setDraft(draftKey, null)
         onSaved(work)
     }
+    LaunchedEffect(ambient.work?.updatedAt) {
+        ambient.work?.takeIf { id == "env" && existing?.id == it.id }?.let {
+            draft = SoundDraft.restore(id, null, it, null)
+        }
+    }
+    if (id == "env" && ambient.token.isNotEmpty()) {
+        ScreenColumn {
+            PageHeading(ambient.message, "已记录 " + ambient.count + " 个事件")
+            if (ambient.latest.isNotBlank()) Text("最近事件 · " + ambient.latest)
+            Text("离开此页后将继续监听，通知栏也可停止并保存。")
+            Primary("停止并保存", !ambient.stopping) { AmbientMonitor.stop(ambient.token) }
+        }
+        return
+    }
     ScreenColumn {
+        if (id == "env" && ambient.message.isNotBlank()) {
+            Text(ambient.message)
+            ambient.work?.let { work -> OutlinedButton({ onSaved(work) }) { Text("查看监听作品") } }
+        }
         FormField("作品名称", draft.title, { update(draft.copy(title = it)) })
         if (id == "tts") {
             FormField("台词", draft.text, { if (!busy) update(draft.copy(text = it, path = "", analyzed = false)) }, 4)
@@ -169,6 +223,17 @@ private fun SoundEditor(id: String, draftKey: String, store: StudioStore, existi
                 Text("中英双语模型自动识别，所选语种随作品保存。", style = MaterialTheme.typography.bodySmall)
             }
             if (id == "env") {
+                Text("监听模式")
+                Chips(listOf("仅前台", "后台持续"), if (continuous) "后台持续" else "仅前台") {
+                    if (!busy) { continuous = it == "后台持续"; session.message = ""; notificationSettings = false }
+                }
+                if (continuous) Text("开始后可切到其他应用，作品库将持续保存事件。通知栏提供停止入口。", style = MaterialTheme.typography.bodySmall)
+                if (continuous && notificationSettings) OutlinedButton({
+                    val manager = ctx.getSystemService(android.app.NotificationManager::class.java)
+                    val action = if (manager.areNotificationsEnabled()) Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS else Settings.ACTION_APP_NOTIFICATION_SETTINGS
+                    ctx.startActivity(Intent(action)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, AmbientMonitor.channel))
+                }) { Text("打开监听通知设置") }
                 Text("监听目标")
                 Chips(targets, draft.filter) {
                     if (!busy && it != draft.filter) update(draft.copy(filter = it, events = emptyList(), analyzed = false))
@@ -188,7 +253,9 @@ private fun SoundEditor(id: String, draftKey: String, store: StudioStore, existi
             if (recording) {
                 Primary("停止" + (if (id == "env") "监听" else "录音") + " · " + clockText(elapsed)) { session.stopMic() }
             } else {
-                Primary(if (id == "env") "开始监听" else "麦克风录音", !busy) { askMic() }
+                val micAction = if (id != "env") "麦克风录音" else if (continuous) "开始后台监听" else "开始监听"
+                Primary(micAction, !busy && ambient.token.isEmpty() && (!continuous || draft.title.isNotBlank())) { askMic() }
+                if (id == "asr" && ambient.token.isNotEmpty()) Text("后台环境声监听正在使用麦克风，可从通知栏停止。")
             }
             if (draft.sourceName.isNotBlank()) Text("来源 · " + draft.sourceName)
             if (draft.path.isNotBlank()) {

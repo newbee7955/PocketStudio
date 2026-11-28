@@ -146,7 +146,7 @@ internal suspend fun decodeAudio(file: File, emit: suspend (FloatArray) -> Unit)
 
 /** AudioRecord is held only by the caller's foreground coroutine. Reads last at most 32 ms. */
 @SuppressLint("MissingPermission")
-internal suspend fun microphone(keep: () -> Boolean, emit: suspend (FloatArray) -> Unit) = withContext(Dispatchers.IO) {
+internal suspend fun microphone(keep: () -> Boolean, onReady: suspend () -> Unit = {}, emit: suspend (FloatArray) -> Unit) = withContext(Dispatchers.IO) {
     val minimum = AudioRecord.getMinBufferSize(SOUND_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
     check(minimum > 0) { "设备没有可用的 16 kHz 麦克风" }
     val mic = AudioRecord(MediaRecorder.AudioSource.MIC, SOUND_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum * 2, 4096))
@@ -154,6 +154,7 @@ internal suspend fun microphone(keep: () -> Boolean, emit: suspend (FloatArray) 
         check(mic.state == AudioRecord.STATE_INITIALIZED) { "麦克风初始化失败，请检查权限或占用情况" }
         mic.startRecording()
         check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "麦克风正被其他应用占用" }
+        onReady()
         val block = ShortArray(512)
         while (keep()) {
             ensureActive()

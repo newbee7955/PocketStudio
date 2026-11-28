@@ -129,11 +129,11 @@ internal suspend fun classifyFile(ctx: Context, file: File, target: String, emit
     }
 }
 
-internal suspend fun listen(ctx: Context, target: String, keep: () -> Boolean, emit: suspend (SoundEvent) -> Unit): Long = withContext(Dispatchers.Default) {
+internal suspend fun listen(ctx: Context, target: String, keep: () -> Boolean, onReady: suspend () -> Unit = {}, emit: suspend (SoundEvent) -> Unit): Long = withContext(Dispatchers.Default) {
     AudioClassifier.createFromFile(ctx, Models.ensure(ctx, "sound")).use {
         val classifier = WindowClassifier(it, target)
         var frames = 0L
-        if (keep()) microphone(keep) { block ->
+        if (keep()) microphone(keep, onReady) { block ->
             frames += block.size
             classifier.accept(block, emit)
         }
