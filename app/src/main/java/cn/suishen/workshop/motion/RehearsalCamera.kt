@@ -86,7 +86,7 @@ internal fun RehearsalCamera(
                             recordingUseCase = video
                             capture = video
                         }
-                        .onFailure { report("相机预览无法启动，可返回选用系统相机或导入录像。") }
+                        .onFailure { report("相机预览无法启动，可返回导入本机录像。") }
             },
             executor,
         )

@@ -50,4 +50,63 @@ class RehearsalMediaTest {
             file.delete()
         }
     }
+
+    @Test
+    fun sparseVariableRateVideoDecodesEachSourceFrameOnce() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File.createTempFile("sparse-motion-", ".webm", ctx.cacheDir)
+        val pts = longArrayOf(0, 120_000, 721_000, 2_100_000, 2_670_000)
+        try {
+            // Retimestamp five consecutive VP8 packets from the bundled movie.
+            val extractor = android.media.MediaExtractor()
+            val muxer =
+                android.media.MediaMuxer(
+                    file.absolutePath,
+                    android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_WEBM,
+                )
+            try {
+                ctx.assets.openFd("demo/desk.webm").use { input ->
+                    extractor.setDataSource(input.fileDescriptor, input.startOffset, input.length)
+                }
+                extractor.selectTrack(0)
+                val track = muxer.addTrack(extractor.getTrackFormat(0))
+                muxer.start()
+                val buffer = java.nio.ByteBuffer.allocateDirect(1 shl 20)
+                for (t in pts) {
+                    buffer.clear()
+                    val bytes = extractor.readSampleData(buffer, 0)
+                    check(bytes > 0)
+                    val info =
+                        android.media.MediaCodec.BufferInfo().apply {
+                            set(
+                                0,
+                                bytes,
+                                t,
+                                extractor.sampleFlags and
+                                    android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME,
+                            )
+                        }
+                    muxer.writeSampleData(track, buffer, info)
+                    extractor.advance()
+                }
+                muxer.stop()
+            } finally {
+                extractor.release()
+                muxer.release()
+            }
+            val a = analyzeVideo(ctx, file, "import", listOf("坐下")) { _, _ -> }
+            assertTrue(a.duration >= 2400)
+            val expected =
+                samplePresentationUs(a.duration) { target ->
+                        pts.minBy { kotlin.math.abs(it - target) }
+                    }
+                    .toList()
+            assertEquals(expected.size, a.sampleCount)
+            assertEquals(a.sampleCount, a.decodedCount)
+            assertTrue(a.decodedCount <= pts.size)
+            assertEquals("source-pts", a.frameTiming)
+        } finally {
+            file.delete()
+        }
+    }
 }

@@ -193,4 +193,33 @@ class MotionRulesTest {
         assertEquals(Kind.PLACE, kindOf("把杯子放回桌上"))
         assertEquals(Kind.PICK, kindOf("伸手拿起桌上的水杯"))
     }
+
+    @Test
+    fun sparseVariableFrameRateUsesDistinctSourceTimesAndDoesNotConfirmAHeldFrame() {
+        val source = longArrayOf(3_000, 359_100, 708_800, 1_151_200)
+        val duration = 3200L
+        val sampled =
+            samplePresentationUs(duration) { target ->
+                    source.minBy { kotlin.math.abs(it - target) }
+                }
+                .toList()
+        assertEquals(source.toList(), sampled)
+        val actual =
+            sampled.map { pts ->
+                val sitting = pts == source.last()
+                Signal(
+                    pts / 1000,
+                    if (sitting) 90.0 else 172.0,
+                    if (sitting) .57 else .33,
+                    null,
+                    emptyList(),
+                )
+            }
+        val coverage = visualCoverage(actual, duration)
+        val judgment = align(listOf("坐下"), infer(actual), duration, coverage).single().auto
+        assertTrue(coverage.pose in 0.30..0.50)
+        assertEquals(Status.UNCERTAIN, judgment.status)
+        assertEquals(708L, judgment.start)
+        assertEquals(1151L, judgment.end)
+    }
 }

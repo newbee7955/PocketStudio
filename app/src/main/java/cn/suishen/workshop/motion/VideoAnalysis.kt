@@ -3,7 +3,9 @@ package cn.suishen.workshop.motion
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import cn.suishen.workshop.HeavyInference
 import cn.suishen.workshop.Models
+import cn.suishen.workshop.VideoFrames
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
@@ -66,93 +68,95 @@ internal suspend fun analyzeVideo(
     labels: List<String>,
     progress: suspend (Int, String) -> Unit,
 ): Analysis =
-    withContext(Dispatchers.IO) {
-        require(source == "camera" || source == "import") { "录像来源无效。" }
-        val duration = videoDuration(file)
-        progress(0, "正在打开本机模型")
-        val files = listOf("pose", "hand", "object").associateWith { Models.ensure(context, it) }
-        val versions = files.map { (id, f) -> "$id/${f.name}" to checksum(f) }.toMap()
-        val reader = MediaMetadataRetriever()
-        try {
-            reader.setDataSource(file.absolutePath)
-            val poseOptions =
-                PoseLandmarker.PoseLandmarkerOptions.builder()
-                    .setBaseOptions(base(files.getValue("pose")))
-                    .setRunningMode(RunningMode.VIDEO)
-                    .setNumPoses(2)
-                    .build()
-            val handOptions =
-                HandLandmarker.HandLandmarkerOptions.builder()
-                    .setBaseOptions(base(files.getValue("hand")))
-                    .setRunningMode(RunningMode.VIDEO)
-                    .setNumHands(2)
-                    .build()
-            val objectOptions =
-                ObjectDetector.ObjectDetectorOptions.builder()
-                    .setBaseOptions(base(files.getValue("object")))
-                    .setRunningMode(RunningMode.VIDEO)
-                    .setCategoryAllowlist(listOf("cup"))
-                    .setScoreThreshold(.32f)
-                    .build()
-            val observations = mutableListOf<Signal>()
-            var decoded = 0
-            PoseLandmarker.createFromOptions(context, poseOptions).use { pose ->
-                HandLandmarker.createFromOptions(context, handOptions).use { hand ->
-                    ObjectDetector.createFromOptions(context, objectOptions).use { objects ->
-                        for (t in 0L until duration step SAMPLE_MS) {
-                            currentCoroutineContext().ensureActive()
-                            val raw =
-                                reader.getScaledFrameAtTime(
-                                    t * 1000,
-                                    MediaMetadataRetriever.OPTION_CLOSEST,
-                                    640,
-                                    640,
-                                )
-                            if (raw == null) {
-                                observations += Signal(t, null, null, null, emptyList())
-                            } else
-                                try {
-                                    val rgba =
-                                        if (raw.config == Bitmap.Config.ARGB_8888) raw
-                                        else raw.copy(Bitmap.Config.ARGB_8888, false)
+    HeavyInference.run {
+        withContext(Dispatchers.IO) {
+            require(source == "camera" || source == "import") { "录像来源无效。" }
+            val duration = videoDuration(file)
+            progress(0, "正在打开本机模型")
+            val files =
+                listOf("pose", "hand", "object").associateWith { Models.ensure(context, it) }
+            val versions = files.map { (id, f) -> "$id/${f.name}" to checksum(f) }.toMap()
+            val reader = MediaMetadataRetriever()
+            try {
+                reader.setDataSource(file.absolutePath)
+                val poseOptions =
+                    PoseLandmarker.PoseLandmarkerOptions.builder()
+                        .setBaseOptions(base(files.getValue("pose")))
+                        .setRunningMode(RunningMode.VIDEO)
+                        .setNumPoses(2)
+                        .build()
+                val handOptions =
+                    HandLandmarker.HandLandmarkerOptions.builder()
+                        .setBaseOptions(base(files.getValue("hand")))
+                        .setRunningMode(RunningMode.VIDEO)
+                        .setNumHands(2)
+                        .build()
+                val objectOptions =
+                    ObjectDetector.ObjectDetectorOptions.builder()
+                        .setBaseOptions(base(files.getValue("object")))
+                        .setRunningMode(RunningMode.VIDEO)
+                        .setCategoryAllowlist(listOf("cup"))
+                        .setScoreThreshold(.32f)
+                        .build()
+                val frameTimes = VideoFrames.from(file)
+                val observations = mutableListOf<Signal>()
+                var decoded = 0
+                PoseLandmarker.createFromOptions(context, poseOptions).use { pose ->
+                    HandLandmarker.createFromOptions(context, handOptions).use { hand ->
+                        ObjectDetector.createFromOptions(context, objectOptions).use { objects ->
+                            for (pts in samplePresentationUs(duration, frameTimes::closestUs)) {
+                                val t = pts / 1000
+                                currentCoroutineContext().ensureActive()
+                                val raw =
+                                    reader.getScaledFrameAtTime(
+                                        pts,
+                                        MediaMetadataRetriever.OPTION_CLOSEST,
+                                        640,
+                                        640,
+                                    )
+                                if (raw == null) {
+                                    observations += Signal(t, null, null, null, emptyList())
+                                } else
                                     try {
-                                        BitmapImageBuilder(rgba).build().use { image ->
-                                            observations += observe(image, t, pose, hand, objects)
-                                            decoded++
+                                        val rgba =
+                                            if (raw.config == Bitmap.Config.ARGB_8888) raw
+                                            else raw.copy(Bitmap.Config.ARGB_8888, false)
+                                        try {
+                                            BitmapImageBuilder(rgba).build().use { image ->
+                                                observations +=
+                                                    observe(image, t, pose, hand, objects)
+                                                decoded++
+                                            }
+                                        } finally {
+                                            if (rgba !== raw) rgba.recycle()
                                         }
                                     } finally {
-                                        if (rgba !== raw) rgba.recycle()
+                                        raw.recycle()
                                     }
-                                } finally {
-                                    raw.recycle()
-                                }
-                            val percent = (100 * t / duration).toInt()
-                            if (observations.size % 3 == 1)
-                                progress(percent, "正在分析 ${t/1000} / ${duration/1000} 秒")
+                                val percent = (100 * t / duration).toInt()
+                                if (observations.size % 3 == 1)
+                                    progress(percent, "正在分析 ${t/1000} / ${duration/1000} 秒")
+                            }
                         }
                     }
                 }
-            }
-            require(decoded > 0) { "无法解码任何画面。请更换视频，或使用系统播放器转存后再试。" }
-            val count = observations.size.toDouble()
-            val coverage =
-                Coverage(
-                    observations.count { it.knee != null } / count,
-                    observations.count { it.cup != null && it.hands.isNotEmpty() } / count,
+                require(decoded > 0) { "无法解码任何画面。请更换视频，或使用系统播放器转存后再试。" }
+                val coverage = visualCoverage(observations, duration)
+                val events = infer(observations)
+                Analysis(
+                    source,
+                    duration,
+                    events,
+                    coverage,
+                    align(labels, events, duration, coverage),
+                    versions,
+                    observations.size,
+                    decoded,
+                    frameTiming = "source-pts",
                 )
-            val events = infer(observations)
-            Analysis(
-                source,
-                duration,
-                events,
-                coverage,
-                align(labels, events, duration, coverage),
-                versions,
-                count.toInt(),
-                decoded,
-            )
-        } finally {
-            reader.release()
+            } finally {
+                reader.release()
+            }
         }
     }
 

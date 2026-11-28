@@ -36,7 +36,12 @@ internal data class Judgment(
     val evidence: String,
 )
 
-internal data class Step(val label: String, val auto: Judgment, val manual: Judgment? = null) {
+internal data class Step(
+    val label: String,
+    val auto: Judgment,
+    val manual: Judgment? = null,
+    val stepId: String = java.util.UUID.randomUUID().toString(),
+) {
     fun reviewed(status: Status, start: Long?, end: Long?, duration: Long): Step {
         require(
             (start == null && end == null) ||
@@ -127,7 +132,7 @@ internal fun align(
                         Status.UNCERTAIN,
                         null,
                         null,
-                        "可观测采样占比 ${(visible*100).toInt()}%，关键部位、手或杯子可能被遮挡或未入镜。",
+                        "可观测时段覆盖 ${(visible*100).toInt()}%，关键部位、手或杯子可能被遮挡或未入镜。",
                     )
                 event == null -> Judgment(Status.MISSING, null, null, "可见时间内没有找到该动作所需的完整连续变化。")
                 else -> {
@@ -224,6 +229,43 @@ private fun matchSequence(kinds: List<Kind>, events: List<Event>, duration: Long
 }
 
 internal const val SAMPLE_MS = 350L
+
+/** Decode at source PTS. VIDEO mode only accepts strictly increasing milliseconds. */
+internal fun samplePresentationUs(duration: Long, closestUs: (Long) -> Long): Sequence<Long> =
+    sequence {
+        var lastMs = -1L
+        for (targetMs in 0L until duration step SAMPLE_MS) {
+            val pts = closestUs(targetMs * 1000)
+            val ms = pts / 1000
+            if (pts >= 0 && ms > lastMs && ms < duration) {
+                yield(pts)
+                lastMs = ms
+            }
+        }
+    }
+
+/**
+ * Union of the visible observation windows on the playback timeline; held frames add no coverage.
+ */
+internal fun visualCoverage(frames: List<Signal>, duration: Long): Coverage {
+    fun fraction(visible: (Signal) -> Boolean): Double {
+        var end = 0L
+        var covered = 0L
+        for (f in frames) if (visible(f)) {
+            val lo = maxOf(end, 0, f.t - SAMPLE_MS / 2)
+            val hi = minOf(duration, f.t + SAMPLE_MS / 2)
+            if (hi > lo) {
+                covered += hi - lo
+                end = hi
+            }
+        }
+        return if (duration > 0) covered.toDouble() / duration else 0.0
+    }
+    return Coverage(
+        fraction { it.knee != null },
+        fraction { it.cup != null && it.hands.isNotEmpty() },
+    )
+}
 
 private fun number(n: Double) = String.format(Locale.ROOT, "%.2f", n)
 

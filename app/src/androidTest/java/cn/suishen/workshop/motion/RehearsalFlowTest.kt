@@ -118,6 +118,7 @@ class RehearsalFlowTest {
             app.setContent { MaterialTheme { RehearsalScreen(store, null, "坐下", {}, {}) } }
             fun click(label: String) = app.onNodeWithText(label).performScrollTo().performClick()
             click("下一步 · 选择录像")
+            app.onNodeWithText("用系统相机").assertDoesNotExist()
             click("用相机录制")
             app.waitUntil(25000) {
                 app.onAllNodes(hasText("开始录制") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
@@ -144,6 +145,19 @@ class RehearsalFlowTest {
             assertTrue(original.isFile)
             output = File(session.path!!)
             assertTrue(runBlocking { videoDuration(output) } >= 900L)
+            val tracks = android.media.MediaExtractor()
+            try {
+                tracks.setDataSource(output.absolutePath)
+                assertEquals(1, tracks.trackCount)
+                assertTrue(
+                    tracks
+                        .getTrackFormat(0)
+                        .getString(android.media.MediaFormat.KEY_MIME)!!
+                        .startsWith("video/")
+                )
+            } finally {
+                tracks.release()
+            }
             click("开始逐步分析")
             app.waitUntil(40000) {
                 app.onAllNodesWithText("1. 坐下").fetchSemanticsNodes().isNotEmpty()

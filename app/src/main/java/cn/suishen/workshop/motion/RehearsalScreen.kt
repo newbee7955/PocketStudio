@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import cn.suishen.workshop.AssistantEngine
 import cn.suishen.workshop.StudioStore
 import cn.suishen.workshop.Work
@@ -31,6 +30,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+fun rehearsalExport(work: Work): String =
+    MotionSession.decode(work.data, work.id, work.mediaPath).encode(false)
 
 @Composable
 fun RehearsalScreen(
@@ -49,7 +51,7 @@ fun RehearsalScreen(
             val saved =
                 existing?.let { w ->
                     runCatching {
-                            MotionSession.decode(w.data)
+                            MotionSession.decode(w.data, w.id, w.mediaPath)
                                 .copy(
                                     title = w.title,
                                     path = w.mediaPath,
@@ -72,8 +74,7 @@ fun RehearsalScreen(
     val scope = rememberCoroutineScope()
     val context = store.context
     var cameraOpen by remember { mutableStateOf(false) }
-    var systemPath by rememberSaveable { mutableStateOf<String?>(null) }
-    var cameraMode by rememberSaveable { mutableStateOf("internal") }
+
     var message by rememberSaveable { mutableStateOf<String?>(null) }
     var task by remember { mutableStateOf<Job?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -149,54 +150,18 @@ fun RehearsalScreen(
                     }
                 }
         }
-    val capture =
-        rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { ok ->
-            val file = systemPath?.let(::File)
-            systemPath = null
-            if (ok && file != null)
-                begin("正在检查录像") {
-                    try {
-                        validateRecording(file)
-                        attach(file, "camera")
-                    } catch (t: Throwable) {
-                        file.delete()
-                        throw t
-                    }
-                }
-            else {
-                file?.delete()
-                message = "系统相机没有返回可用录像。"
-            }
-        }
-    fun openCamera(mode: String) {
-        when (mode) {
-            "internal" -> cameraOpen = true
-            else ->
-                try {
-                    val file = store.newFile("mp4")
-                    systemPath = file.absolutePath
-                    capture.launch(
-                        FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-                    )
-                } catch (e: Exception) {
-                    systemPath?.let { File(it).delete() }
-                    systemPath = null
-                    message = "系统相机无法启动，可用内置相机或导入视频。"
-                }
-        }
-    }
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) openCamera(cameraMode) else message = "相机权限未开启。可在系统设置中开启后重试，也可以导入本机视频。"
+            if (granted) cameraOpen = true else message = "相机权限未开启。可在系统设置中开启后重试，也可以导入本机视频。"
         }
-    fun requestCamera(mode: String) {
-        cameraMode = mode
+    fun requestCamera() {
+
         message = null
         if (
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
                 PackageManager.PERMISSION_GRANTED
         )
-            openCamera(mode)
+            cameraOpen = true
         else permission.launch(Manifest.permission.CAMERA)
     }
     fun back() {
@@ -301,7 +266,7 @@ fun RehearsalScreen(
                     tool = "rehearsal",
                     title = session.title.trim().ifEmpty { "人物动作排练" },
                     summary = "$done / ${report.rows.size} 步完成 · ${stamp(report.duration)}",
-                    data = session.copy(stage = "review").encode(false),
+                    data = take.copy(stage = "review").encode(false),
                     mediaPath = session.path,
                     mime = "application/json",
                     createdAt = requireNotNull(take.createdAt),
@@ -375,7 +340,7 @@ fun RehearsalScreen(
                     )
                 } else {
                     Text("选择排练录像", style = MaterialTheme.typography.headlineSmall)
-                    Text("单人固定机位，全身和杯子同时入镜。录制、导入与分析均在本机完成。")
+                    Text("单人固定机位，全身和杯子同时入镜。相机只录画面，录像在本机分析。")
                     if (session.path != null && session.source != "demo") {
                         Text(
                             if (session.source == "camera") "已拍摄录像" else "已导入录像",
@@ -387,17 +352,14 @@ fun RehearsalScreen(
                         }
                         TextButton(onClick = { analyze(false, true) }) { Text("直接按原片人工复核") }
                     }
-                    OutlinedButton(
-                        onClick = { requestCamera("internal") },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    OutlinedButton(onClick = ::requestCamera, modifier = Modifier.fillMaxWidth()) {
                         Text("用相机录制")
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { imported.launch(arrayOf("video/*")) }) {
-                            Text("导入本机视频")
-                        }
-                        TextButton(onClick = { requestCamera("system") }) { Text("用系统相机") }
+                    OutlinedButton(
+                        onClick = { imported.launch(arrayOf("video/*")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("导入本机视频")
                     }
                     DemoCard { analyze(true) }
                 }

@@ -1,10 +1,17 @@
 package cn.suishen.workshop.motion
 
 import java.io.File
+import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
 private const val DEFAULT_BRIEF = "坐下，然后拿起杯子，再放下杯子，最后起身。"
+
+private fun namedId(key: String): String =
+    UUID.nameUUIDFromBytes(key.toByteArray(Charsets.UTF_8)).toString()
+
+private fun sourceIdentity(source: String, path: String?, takeId: String): String =
+    if (source == "demo") "desk-demo-v1" else namedId("source/$source/${path?:takeId}")
 
 internal data class Analysis(
     val source: String,
@@ -15,6 +22,7 @@ internal data class Analysis(
     val models: Map<String, String>,
     val sampleCount: Int,
     val decodedCount: Int,
+    val frameTiming: String? = null,
 )
 
 internal data class MotionSession(
@@ -30,6 +38,8 @@ internal data class MotionSession(
     val selected: Int = 0,
     val linkedBrief: String? = null,
     val pendingPath: String? = null,
+    val takeId: String = recordId ?: UUID.randomUUID().toString(),
+    val sourceId: String = sourceIdentity(source, path, takeId),
 ) {
     fun beginCapture(file: File): MotionSession = copy(pendingPath = file.absolutePath)
 
@@ -47,8 +57,9 @@ internal data class MotionSession(
     fun acceptCapture(file: File): MotionSession =
         if (pendingPath == file.absolutePath) withTake(file, "camera") else this
 
-    fun withTake(file: File, source: String): MotionSession =
-        copy(
+    fun withTake(file: File, source: String): MotionSession {
+        val id = UUID.randomUUID().toString()
+        return copy(
             source = source,
             path = file.absolutePath,
             pendingPath = null,
@@ -57,14 +68,13 @@ internal data class MotionSession(
             selected = 0,
             recordId = null,
             createdAt = null,
+            takeId = id,
+            sourceId = sourceIdentity(source, file.absolutePath, id),
         )
+    }
 
     fun identified(): MotionSession =
-        if (recordId == null)
-            copy(
-                recordId = java.util.UUID.randomUUID().toString(),
-                createdAt = System.currentTimeMillis(),
-            )
+        if (recordId == null) copy(recordId = takeId, createdAt = System.currentTimeMillis())
         else this
 
     fun encode(privateDraft: Boolean): String =
@@ -75,6 +85,8 @@ internal data class MotionSession(
                 put("brief", brief)
                 put("requirements", JSONArray(labels))
                 put("source", source)
+                put("sourceId", sourceId)
+                put("takeId", takeId)
                 put("stage", stage)
                 put("selected", selected)
                 if (privateDraft) {
@@ -96,6 +108,7 @@ internal data class MotionSession(
                         },
                     )
                     put("sampleIntervalMs", if (a.models.isEmpty()) 0 else SAMPLE_MS)
+                    put("frameTiming", a.frameTiming)
                     put("samplesRequested", a.sampleCount)
                     put("samplesDecoded", a.decodedCount)
                     put("modelsSha256", JSONObject(a.models))
@@ -124,6 +137,7 @@ internal data class MotionSession(
                             a.rows.forEach { row ->
                                 put(
                                     JSONObject()
+                                        .put("stepId", row.stepId)
                                         .put("label", row.label)
                                         .put("automatic", row.auto.json())
                                         .put("review", row.manual?.json())
@@ -136,10 +150,21 @@ internal data class MotionSession(
             .toString()
 
     companion object {
-        fun decode(text: String): MotionSession {
+        fun decode(
+            text: String,
+            ownerId: String? = null,
+            mediaPath: String? = null,
+        ): MotionSession {
             val o = JSONObject(text)
             require(o.getInt("schemaVersion") == 1) { "无法读取该版本的排练记录" }
             val source = o.getString("source")
+            val path = o.nullString("mediaPath") ?: mediaPath
+            val takeId =
+                o.nullString("takeId")
+                    ?: o.nullString("recordId")
+                    ?: ownerId
+                    ?: namedId("legacy-take/${path?:text}")
+            val sourceId = o.nullString("sourceId") ?: sourceIdentity(source, path, takeId)
             val a =
                 if (!o.has("durationMs")) null
                 else {
@@ -158,16 +183,18 @@ internal data class MotionSession(
                             )
                         },
                         Coverage(c.getDouble("pose"), c.getDouble("cupAndHand")),
-                        o.getJSONArray("steps").objects().map {
+                        o.getJSONArray("steps").objects().mapIndexed { index, it ->
                             Step(
                                 it.getString("label"),
                                 it.getJSONObject("automatic").judgment(),
                                 it.optJSONObject("review")?.judgment(),
+                                it.nullString("stepId") ?: namedId("step/$takeId/$index"),
                             )
                         },
                         models.keys().asSequence().associateWith { models.getString(it) },
                         o.getInt("samplesRequested"),
                         o.getInt("samplesDecoded"),
+                        o.nullString("frameTiming"),
                     )
                 }
             val labels = o.getJSONArray("requirements")
@@ -184,6 +211,8 @@ internal data class MotionSession(
                 o.optInt("selected", 0),
                 o.nullString("linkedBrief"),
                 o.nullString("pendingPath"),
+                takeId,
+                sourceId,
             )
         }
     }
