@@ -32,7 +32,7 @@ internal data class SoundDraft(
         put("modelVersion", when (id) {
             "tts" -> "vits-icefall-zh-aishell3 · 5511d651b784 · sherpa-onnx 2.0.3"
             "asr" -> "zipformer-bilingual-zh-en-2023-02-16 · sherpa-onnx 2.0.3"
-            else -> "YAMNet 10c95ea3eb9a · MediaPipe 0.10.32"
+            else -> "YAMNet 10c95ea3eb9a · LiteRT 1.4.2"
         })
         put("sourceName", sourceName)
         put("durationMs", duration)

@@ -2,8 +2,8 @@ package cn.suishen.workshop.sound
 
 import android.content.Context
 import cn.suishen.workshop.Models
-import com.google.mediapipe.tasks.audio.audioclassifier.AudioClassifier
-import com.google.mediapipe.tasks.components.containers.AudioData
+import org.tensorflow.lite.Interpreter
+import org.tensorflow.lite.DataType
 import com.k2fsa.sherpa.onnx.*
 import kotlinx.coroutines.*
 import java.io.File
@@ -86,10 +86,11 @@ internal fun localLabel(label: String) = when (label) {
     else -> label
 }
 
-private class WindowClassifier(private val model: AudioClassifier, val target: String) {
+private class WindowClassifier(private val model: Interpreter, private val labels: List<String>, target: String) {
     private val window = FloatArray(15600)
     private val gate = SoundRules.Gate()
-    private val audio = AudioData.create(AudioData.AudioDataFormat.builder().setSampleRate(SOUND_RATE.toFloat()).setNumOfChannels(1).build(), window.size)
+    private val scores = arrayOf(FloatArray(labels.size))
+    private val selected = labels.indices.filter { matches(labels[it], target) }
     private val hop = 7680
     private var used = 0
     private var startFrame = 0L
@@ -106,11 +107,12 @@ private class WindowClassifier(private val model: AudioClassifier, val target: S
                 var label = ""
                 var score = 0f
                 if (rms >= .0025f) {
-                    audio.load(window)
-                    val categories = model.classify(audio).classificationResults().firstOrNull()?.classifications()?.firstOrNull()?.categories().orEmpty()
-                    val best = categories.filter { matches(it.categoryName(), target) }.maxByOrNull { it.score() }
-                    label = best?.categoryName().orEmpty()
-                    score = best?.score() ?: 0f
+                    model.run(window, scores)
+                    val best = selected.maxByOrNull { scores[0][it] }
+                    if (best != null) {
+                        label = labels[best]
+                        score = scores[0][best]
+                    }
                 }
                 val ms = startFrame * 1000 / SOUND_RATE
                 if (gate.detect(label, score, rms, ms)) emit(SoundEvent(ms, label, score))
@@ -122,16 +124,26 @@ private class WindowClassifier(private val model: AudioClassifier, val target: S
     }
 }
 
+private suspend fun <T> withWindowClassifier(ctx: Context, target: String, run: suspend (WindowClassifier) -> T): T {
+    val file = Models.ensure(ctx, "sound")
+    val labels = YamnetLabels.read(file)
+    return Interpreter(file, Interpreter.Options().setNumThreads(2)).use { model ->
+        val input = model.getInputTensor(0)
+        val output = model.getOutputTensor(0)
+        check(input.dataType() == DataType.FLOAT32 && input.shape().contentEquals(intArrayOf(15600))) { "声音模型的波形窗口不匹配" }
+        check(output.dataType() == DataType.FLOAT32 && output.shape().contentEquals(intArrayOf(1, labels.size))) { "声音分类输出与内置标签不匹配" }
+        run(WindowClassifier(model, labels, target))
+    }
+}
+
 internal suspend fun classifyFile(ctx: Context, file: File, target: String, emit: suspend (SoundEvent) -> Unit): Long = withContext(Dispatchers.Default) {
-    AudioClassifier.createFromFile(ctx, Models.ensure(ctx, "sound")).use {
-        val classifier = WindowClassifier(it, target)
+    withWindowClassifier(ctx, target) { classifier ->
         decodeAudio(file) { block -> classifier.accept(block, emit) } * 1000 / SOUND_RATE
     }
 }
 
 internal suspend fun listen(ctx: Context, target: String, keep: () -> Boolean, onReady: suspend () -> Unit = {}, emit: suspend (SoundEvent) -> Unit): Long = withContext(Dispatchers.Default) {
-    AudioClassifier.createFromFile(ctx, Models.ensure(ctx, "sound")).use {
-        val classifier = WindowClassifier(it, target)
+    withWindowClassifier(ctx, target) { classifier ->
         var frames = 0L
         if (keep()) microphone(keep, onReady) { block ->
             frames += block.size

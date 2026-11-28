@@ -38,7 +38,12 @@ class AmbientServiceTest {
         ActivityScenario.launch<Activity>(launch).use { screen ->
             try {
                 screen.onActivity { AmbientMonitor.start(it, SoundDraft(title = title), null, key) }
-                withTimeout(30000) { AmbientMonitor.status.first { it.message == "后台监听中" } }
+                suspend fun awaitRecording(): AmbientStatus {
+                    val state = withTimeout(30000) { AmbientMonitor.status.first { it.message == "后台监听中" || it.token.isEmpty() } }
+                    assertEquals(state.message, "后台监听中", state.message)
+                    return state
+                }
+                awaitRecording()
                 screen.moveToState(Lifecycle.State.CREATED)
                 delay(1200)
                 assertTrue(AmbientMonitor.status.value.token.isNotEmpty())
@@ -56,7 +61,7 @@ class AmbientServiceTest {
                 withTimeout(5000) { while (manager.activeNotifications.any { it.notification.channelId == AmbientMonitor.channel }) delay(50) }
                 screen.moveToState(Lifecycle.State.RESUMED)
                 screen.onActivity { AmbientMonitor.start(it, SoundDraft(title = title), work, key) }
-                val second = withTimeout(20000) { AmbientMonitor.status.first { it.message == "后台监听中" } }
+                val second = awaitRecording()
                 // A notification from the first recording must not interrupt the next one.
                 stop.actionIntent.send()
                 delay(350)
