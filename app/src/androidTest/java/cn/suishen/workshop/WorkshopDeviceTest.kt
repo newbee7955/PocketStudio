@@ -26,23 +26,25 @@ class WorkshopDeviceTest {
 
     @Test
     fun allFifteenToolsHaveNativeEntryPages() {
-        val store=StudioStore.get(InstrumentationRegistry.getInstrumentation().targetContext)
-        val prior=store.draft("rehearsal")
-        store.setDraft("rehearsal",null)
+        val store = StudioStore.get(InstrumentationRegistry.getInstrumentation().targetContext)
+        val prior = store.draft("rehearsal")
+        store.setDraft("rehearsal", null)
         try {
-        app.onNodeWithText("工具", useUnmergedTree = true).performClick()
-        for (tool in catalog) {
-            app.onNode(hasSetTextAction()).performTextReplacement(tool.name)
-            app.onNode(hasText(tool.name) and hasClickAction() and !hasSetTextAction())
-                .performScrollTo()
-                .performClick()
-            if (tool.id == "rehearsal")
-                app.onAllNodesWithText("动作要求", substring = true).onFirst().assertExists()
-            else app.onAllNodesWithText(tool.name).onFirst().assertExists()
-            app.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            app.waitForIdle()
+            app.onNodeWithText("工具", useUnmergedTree = true).performClick()
+            for (tool in catalog) {
+                app.onNode(hasSetTextAction()).performTextReplacement(tool.name)
+                app.onNode(hasText(tool.name) and hasClickAction() and !hasSetTextAction())
+                    .performScrollTo()
+                    .performClick()
+                if (tool.id == "rehearsal")
+                    app.onAllNodesWithText("动作要求", substring = true).onFirst().assertExists()
+                else app.onAllNodesWithText(tool.name).onFirst().assertExists()
+                app.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+                app.waitForIdle()
+            }
+        } finally {
+            store.setDraft("rehearsal", prior)
         }
-        }finally{store.setDraft("rehearsal",prior)}
     }
 
     @Test

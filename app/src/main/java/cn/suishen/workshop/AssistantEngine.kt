@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
+import com.google.mediapipe.tasks.genai.llminference.LlmInferenceSession
 import java.io.File
 import java.net.URL
 import java.security.KeyStore
@@ -146,10 +147,20 @@ object AssistantEngine {
                                     "<|im_end|>\n<|im_start|>user\n" +
                                     text +
                                     "<|im_end|>\n<|im_start|>assistant\n"
-                        require(model.sizeInTokens(prompt) < maxTokens - 250) {
-                            "这段文字超过本机模型的上下文，请分段处理"
+                        val generation =
+                            LlmInferenceSession.LlmInferenceSessionOptions.builder()
+                                .setTopK(1)
+                                .setTopP(1f)
+                                .setTemperature(.15f)
+                                .setRandomSeed(17)
+                                .build()
+                        LlmInferenceSession.createFromOptions(model, generation).use { session ->
+                            require(session.sizeInTokens(prompt) < maxTokens - 250) {
+                                "这段文字超过本机模型的上下文，请分段处理"
+                            }
+                            session.addQueryChunk(prompt)
+                            session.generateResponse().trim()
                         }
-                        model.generateResponse(prompt).trim()
                     }
                 }
             }
@@ -173,16 +184,13 @@ object AssistantEngine {
             .trim()
     }
 
-    suspend fun decompose(context: Context, brief: String): List<String> {
+    suspend fun decompose(context: Context, brief: String): ProposedActions {
         val raw =
-            reply(context, "将动作要求按发生顺序拆成可见动作，忠实保留人物、道具、左右手及次数，不添加动作。只输出由字符串组成的 JSON 数组。", brief)
-        val begin = raw.indexOf('[')
-        val end = raw.lastIndexOf(']')
-        require(begin >= 0 && end > begin) { "模型没有返回可用清单，可以手工拆分" }
-        val arr = JSONArray(raw.substring(begin, end + 1))
-        require(arr.length() in 1..64)
-        return List(arr.length()) {
-            arr.getString(it).trim().also { s -> require(s.isNotBlank() && s.length <= 200) }
-        }
+            reply(
+                context,
+                "把原文中的人物动作依次切成短句。每句从原文摘取，保留左右手、道具和次数，包含第一个和最后一个动作。输出一行 JSON 字符串数组。",
+                brief,
+            )
+        return ActionDecomposition.review(brief, raw)
     }
 }

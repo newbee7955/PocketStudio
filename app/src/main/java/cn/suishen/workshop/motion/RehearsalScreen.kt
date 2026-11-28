@@ -407,12 +407,9 @@ fun RehearsalScreen(
                     onClick = {
                         confirm = null
                         begin("正在拆解动作") {
-                            val steps =
-                                AssistantEngine.decompose(context, session.brief)
-                                    .map(String::trim)
-                                    .filter { it.isNotEmpty() }
-                            require(steps.isNotEmpty()) { "模型未返回可用步骤，原文与清单已保留。" }
-                            update(session.copy(labels = steps))
+                            val proposal = AssistantEngine.decompose(context, session.brief)
+                            update(session.copy(labels = proposal.steps))
+                            if (proposal.keptOriginal) message = "部分动作保留了台本原句，请核对这份清单。"
                         }
                     }
                 ) {
