@@ -39,6 +39,21 @@ internal suspend fun videoDuration(file: File): Long =
         }
     }
 
+internal suspend fun validateRecording(file: File) =
+    withContext(Dispatchers.IO) {
+        videoDuration(file)
+        val reader = MediaMetadataRetriever()
+        try {
+            reader.setDataSource(file.absolutePath)
+            val frame =
+                reader.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST, 128, 128)
+                    ?: error("新录像没有可读取的画面，原录像已保留。")
+            frame.recycle()
+        } finally {
+            reader.release()
+        }
+    }
+
 private fun positiveDuration(reader: MediaMetadataRetriever): Long =
     reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.takeIf {
         it > 0

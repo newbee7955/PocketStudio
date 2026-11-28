@@ -41,6 +41,7 @@ fun RehearsalScreen(
     onSaved: (Work) -> Unit,
 ) {
     val key = existing?.let { "rehearsal/${it.id}" } ?: "rehearsal"
+    val mediaDir = remember(store) { File(store.context.filesDir, "media") }
     val initial =
         remember(key, initialBrief) {
             val draft =
@@ -59,7 +60,13 @@ fun RehearsalScreen(
                         }
                         .getOrNull()
                 }
-            startSession(draft, saved, initialBrief)
+            val recovered =
+                if (draft?.pendingPath != null) {
+                    draft.abandonCapture(File(draft.pendingPath), mediaDir).also {
+                        store.setDraft(key, it.encode(true))
+                    }
+                } else draft
+            startSession(recovered, saved, initialBrief)
         }
     var session by remember(key, initialBrief) { mutableStateOf(initial) }
     val scope = rememberCoroutineScope()
@@ -103,18 +110,27 @@ fun RehearsalScreen(
             }
     }
     fun attach(file: File, source: String) {
-        update(
-            session.copy(
-                source = source,
-                path = file.absolutePath,
-                analysis = null,
-                stage = "source",
-                selected = 0,
-                recordId = null,
-                createdAt = null,
-            )
-        )
+        update(session.withTake(file, source))
         message = null
+    }
+    fun ownsCapture(file: File): Boolean =
+        session.pendingPath == file.absolutePath &&
+            store.draft(key)?.let { org.json.JSONObject(it).optString("pendingPath") } ==
+                file.absolutePath
+    fun abandonCamera(file: File) {
+        if (ownsCapture(file)) update(session.abandonCapture(file, mediaDir))
+    }
+    fun finishCamera(file: File) {
+        if (!ownsCapture(file)) return
+        cameraOpen = false
+        begin("正在检查录像") {
+            try {
+                validateRecording(file)
+                if (ownsCapture(file)) update(session.acceptCapture(file))
+            } finally {
+                abandonCamera(file)
+            }
+        }
     }
     val imported =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -137,7 +153,16 @@ fun RehearsalScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { ok ->
             val file = systemPath?.let(::File)
             systemPath = null
-            if (ok && file != null && file.length() > 0) attach(file, "camera")
+            if (ok && file != null)
+                begin("正在检查录像") {
+                    try {
+                        validateRecording(file)
+                        attach(file, "camera")
+                    } catch (t: Throwable) {
+                        file.delete()
+                        throw t
+                    }
+                }
             else {
                 file?.delete()
                 message = "系统相机没有返回可用录像。"
@@ -182,7 +207,8 @@ fun RehearsalScreen(
             }
             cameraOpen -> cameraOpen = false
             session.stage == "replay" -> update(session.copy(stage = "review"))
-            session.stage == "source" -> update(session.copy(stage = "plan"))
+            session.stage == "source" ->
+                update(session.copy(stage = if (session.analysis == null) "plan" else "review"))
             else -> {
                 store.setDraft(key, session.encode(true))
                 onBack()
@@ -196,7 +222,12 @@ fun RehearsalScreen(
             val source = if (demo) "demo" else session.source
             val file =
                 if (demo) {
-                    if (session.source == "demo" && session.path?.let { File(it).isFile } == true)
+                    if (
+                        session.source == "demo" &&
+                            session.recordId == null &&
+                            session.analysis == null &&
+                            session.path?.let { File(it).isFile } == true
+                    )
                         File(session.path!!)
                     else
                         withContext(Dispatchers.IO) {
@@ -336,11 +367,9 @@ fun RehearsalScreen(
                 if (cameraOpen) {
                     RehearsalCamera(
                         { store.newFile("mp4") },
-                        { path -> attach(File(path), "camera") },
-                        { file ->
-                            attach(file, "camera")
-                            cameraOpen = false
-                        },
+                        { file -> update(session.beginCapture(file)) },
+                        ::finishCamera,
+                        ::abandonCamera,
                         { msg -> message = msg },
                         { cameraOpen = false },
                     )
@@ -398,17 +427,7 @@ fun RehearsalScreen(
                 TextButton(
                     onClick = {
                         confirm = null
-                        update(
-                            session.copy(
-                                stage = "source",
-                                analysis = null,
-                                path = null,
-                                recordId = null,
-                                createdAt = null,
-                                selected = 0,
-                                source = "camera",
-                            )
-                        )
+                        update(session.copy(stage = "source"))
                     }
                 ) {
                     Text("再拍一条")

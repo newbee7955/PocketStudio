@@ -98,7 +98,21 @@ class RehearsalFlowTest {
             .grantRuntimePermission(context.packageName, android.Manifest.permission.CAMERA)
         val store = StudioStore.get(context)
         val oldDraft = store.draft("rehearsal")
-        store.setDraft("rehearsal", null)
+        val original = store.newFile("webm")
+        context.assets.open("demo/desk.webm").use { input ->
+            original.outputStream().use(input::copyTo)
+        }
+        val before =
+            MotionSession(
+                brief = "坐下",
+                labels = listOf("坐下"),
+                source = "import",
+                path = original.absolutePath,
+                recordId = "previous-recording",
+                createdAt = 100,
+                linkedBrief = "坐下",
+            )
+        store.setDraft("rehearsal", before.encode(true))
         var output: File? = null
         try {
             app.setContent { MaterialTheme { RehearsalScreen(store, null, "坐下", {}, {}) } }
@@ -114,12 +128,20 @@ class RehearsalFlowTest {
                     .fetchSemanticsNodes()
                     .isNotEmpty()
             }
+            val during = MotionSession.decode(store.draft("rehearsal")!!)
+            assertEquals(original.absolutePath, during.path)
+            assertEquals("previous-recording", during.recordId)
+            assertNotNull(during.pendingPath)
             click("结束录制")
             app.waitUntil(15000) {
                 app.onAllNodesWithText("已拍摄录像").fetchSemanticsNodes().isNotEmpty()
             }
             val session = MotionSession.decode(store.draft("rehearsal")!!)
             assertEquals("camera", session.source)
+            assertEquals(during.pendingPath, session.path)
+            assertNull(session.pendingPath)
+            assertNull(session.recordId)
+            assertTrue(original.isFile)
             output = File(session.path!!)
             assertTrue(runBlocking { videoDuration(output) } >= 900L)
             click("开始逐步分析")
@@ -132,6 +154,41 @@ class RehearsalFlowTest {
         } finally {
             store.setDraft("rehearsal", oldDraft)
             output?.delete()
+            original.delete()
+        }
+    }
+
+    @Test
+    fun reopeningAfterInterruptedCaptureKeepsThePriorPlayableFile() {
+        val store = StudioStore.get(app.activity)
+        val oldDraft = store.draft("rehearsal")
+        val original = store.newFile("webm")
+        val partial = store.newFile("mp4")
+        val previous =
+            MotionSession(
+                brief = "坐下",
+                labels = listOf("坐下"),
+                source = "import",
+                path = original.absolutePath,
+                stage = "source",
+                recordId = "saved-take",
+                createdAt = 28,
+            )
+        try {
+            app.activity.assets.open("demo/desk.webm").use { input ->
+                original.outputStream().use(input::copyTo)
+            }
+            partial.writeBytes(byteArrayOf(0, 0, 1))
+            store.setDraft("rehearsal", previous.beginCapture(partial).encode(true))
+            app.setContent { MaterialTheme { RehearsalScreen(store, null, null, {}, {}) } }
+            app.onNodeWithText("已导入录像").assertExists()
+            assertEquals(previous, MotionSession.decode(store.draft("rehearsal")!!))
+            assertFalse(partial.exists())
+            assertTrue(runBlocking { videoDuration(original) } > 0)
+        } finally {
+            store.setDraft("rehearsal", oldDraft)
+            original.delete()
+            partial.delete()
         }
     }
 }

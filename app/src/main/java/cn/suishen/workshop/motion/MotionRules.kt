@@ -68,14 +68,22 @@ internal fun splitBrief(text: String): List<String> =
         .map { it.trim().replace(Regex("""^(?:首先|先|请|[0-9]+[.、）)])\s*"""), "").trim() }
         .filter { it.isNotEmpty() }
 
+private const val CUP = "(?:(?:桌面|桌子|桌|台面)上(?:的)?)?(?:(?:这|那|一)(?:个|只))?(?:水|茶|咖啡|玻璃|纸)?杯(?:子)?"
+private const val PICK = "(?:拿(?:起(?:来)?)?|端起(?:来)?|举起(?:来)?|拾起(?:来)?|抓起(?:来)?)"
+private const val PLACE = "(?:放(?:下(?:去)?|回|到|在)?|搁(?:下|回|到|在)?)"
+private const val SURFACE = "(?:(?:到|在)?(?:桌面|桌子|桌|台面)(?:上)?)?"
+private val pickup = Regex("(?:伸手)?(?:${PICK}${CUP}|(?:把|将)${CUP}${PICK})")
+private val placement = Regex("(?:${PLACE}${CUP}|(?:把|将)${CUP}${PLACE})${SURFACE}")
+private val sit = Regex("(?:坐下(?:来)?|落座|入座|坐到(?:椅子|座位|凳子)上)")
+private val rise = Regex("(?:站起(?:来)?|起身|起立)")
+
 internal fun kindOf(label: String): Kind {
-    val s = label.replace(" ", "")
-    if (Regex("不要|别|不许|禁止|没有|不拿|不放|不坐|不起").containsMatchIn(s)) return Kind.OTHER
+    val action = label.filterNot(Char::isWhitespace)
     return when {
-        "杯" in s && Regex("放|搁").containsMatchIn(s) -> Kind.PLACE
-        "杯" in s && Regex("拿|端起|举起|拾起|抓起").containsMatchIn(s) -> Kind.PICK
-        Regex("坐下|坐到|落座|入座").containsMatchIn(s) -> Kind.SIT
-        Regex("站起|起身|起立|站起来").containsMatchIn(s) -> Kind.RISE
+        pickup.matches(action) -> Kind.PICK
+        placement.matches(action) -> Kind.PLACE
+        sit.matches(action) -> Kind.SIT
+        rise.matches(action) -> Kind.RISE
         else -> Kind.OTHER
     }
 }
@@ -95,14 +103,17 @@ internal fun align(
     coverage: Coverage,
 ): List<Step> {
     val kinds = labels.map(::kindOf)
-    val groups = events.filter { it.lo < duration }.sortedBy { it.lo }.groupBy { it.kind }
-    val used = mutableMapOf<Kind, Int>()
-    val matched =
-        kinds.map { kind ->
-            val index = used.getOrDefault(kind, 0)
-            used[kind] = index + 1
-            groups[kind]?.getOrNull(index)
-        }
+    val ordered = events.filter { it.lo < duration && it.kind in kinds }.sortedBy { it.lo }
+    val matched = matchSequence(kinds, ordered, duration)
+    val allocations = matched.filterNotNull().groupingBy { it }.eachCount().toMutableMap()
+    val extraByKind =
+        ordered
+            .filter { event ->
+                val count = allocations.getOrDefault(event, 0)
+                if (count > 0) allocations[event] = count - 1
+                count == 0
+            }
+            .groupBy { it.kind }
     return labels.mapIndexed { index, label ->
         val kind = kinds[index]
         val event = matched[index]
@@ -125,21 +136,91 @@ internal fun align(
                             e != null &&
                                 ((j < index && e.lo > event.lo) || (j > index && e.lo < event.lo))
                         }
-                    val extra = groups.getValue(kind).size > kinds.count { it == kind }
+                    val extra = extraByKind[kind].orEmpty()
                     val (status, detail) =
                         when {
                             event.hi > duration -> Status.UNCERTAIN to "录像在动作结束前截断。"
                             event.uncertain -> Status.UNCERTAIN to ""
                             inverted -> Status.ORDER to "录像动作发生的顺序与清单不一致。"
-                            extra ->
-                                Status.REPEATED to "可见同类动作共 ${groups.getValue(kind).size} 次，超出清单数量。"
+                            extra.isNotEmpty() -> Status.REPEATED to ""
                             else -> Status.DONE to ""
                         }
-                    Judgment(status, event.lo, minOf(duration, event.hi), event.evidence + detail)
+                    val repetitions =
+                        if (extra.isEmpty()) ""
+                        else {
+                            val ranges =
+                                extra.take(3).joinToString("、") {
+                                    "${it.lo}–${minOf(duration,it.hi)} 毫秒"
+                                }
+                            "清单之外还有 ${extra.size} 次同类动作（$ranges${if(extra.size>3) "等" else ""}）。"
+                        }
+                    Judgment(
+                        status,
+                        event.lo,
+                        minOf(duration, event.hi),
+                        event.evidence + detail + repetitions,
+                    )
                 }
             }
         Step(label, judgment)
     }
+}
+
+// Match the longest correctly ordered subsequence first. Among equally long solutions
+// prefer complete evidence. Remaining occurrences still explain genuine inversions.
+private fun matchSequence(kinds: List<Kind>, events: List<Event>, duration: Long): List<Event?> {
+    val result = MutableList<Event?>(kinds.size) { null }
+    if (events.isEmpty()) return result
+    val choices = Array(kinds.size) { ByteArray(events.size) }
+    var next = LongArray(events.size + 1)
+    var current = LongArray(events.size + 1)
+    val credit = kinds.size.toLong() + 1
+    for (i in kinds.indices.reversed()) {
+        for (j in events.indices.reversed()) {
+            val e = events[j]
+            val take =
+                if (kinds[i] == e.kind)
+                    next[j + 1] + credit + (if (!e.uncertain && e.hi <= duration) 1 else 0)
+                else -1
+            when {
+                take >= next[j] && take >= current[j + 1] -> {
+                    choices[i][j] = 2
+                    current[j] = take
+                }
+                current[j + 1] > next[j] -> {
+                    choices[i][j] = 1
+                    current[j] = current[j + 1]
+                }
+                else -> current[j] = next[j]
+            }
+        }
+        val temp = next
+        next = current
+        current = temp
+    }
+    val used = BooleanArray(events.size)
+    var i = 0
+    var j = 0
+    while (i < kinds.size && j < events.size) {
+        when (choices[i][j].toInt()) {
+            2 -> {
+                used[j] = true
+                result[i++] = events[j++]
+            }
+            1 -> j++
+            else -> i++
+        }
+    }
+    val remaining =
+        events
+            .filterIndexed { index, _ -> !used[index] }
+            .groupBy { it.kind }
+            .mapValues { (_, group) -> group.iterator() }
+    for (index in result.indices) if (result[index] == null) {
+        val candidates = remaining[kinds[index]]
+        if (candidates != null && candidates.hasNext()) result[index] = candidates.next()
+    }
+    return result
 }
 
 internal const val SAMPLE_MS = 350L
@@ -156,16 +237,38 @@ private fun inferPose(frames: List<Signal>): List<Event> {
     var baseline: Signal? = null
     var bend: Boolean? = null
     var candidate: Signal? = null
+    var partial: Event? = null
+    fun interrupt() {
+        partial?.let(events::add)
+        partial = null
+    }
     var lastVisible = -10000L
     for (f in frames) {
         val knee = f.knee ?: continue
         val y = f.hipY ?: continue
         if (f.t - lastVisible > SAMPLE_MS * 2) {
+            interrupt()
             baseline = null
             bend = null
             candidate = null
         }
         lastVisible = f.t
+        val base = baseline
+        if (base != null && f.t - base.t <= 4000 && bend != null) {
+            val sitting = !bend
+            val dy = y - base.hipY!!
+            val dk = knee - base.knee!!
+            partial =
+                if ((sitting && dy > .045 && dk < -12) || (!sitting && dy < -.045 && dk > 12))
+                    Event(
+                        if (sitting) Kind.SIT else Kind.RISE,
+                        base.t,
+                        f.t,
+                        "膝角 ${base.knee.toInt()}° → ${knee.toInt()}°，髋部纵坐标 ${number(base.hipY)} → ${number(y)}；后续没有连续采样确认最终姿态。",
+                        true,
+                    )
+                else null
+        } else partial = null
         val current =
             when {
                 knee <= 118 -> true
@@ -176,6 +279,7 @@ private fun inferPose(frames: List<Signal>): List<Event> {
                 }
             }
         if (current == bend) {
+            partial = null
             baseline = f
             candidate = null
             continue
@@ -201,9 +305,11 @@ private fun inferPose(frames: List<Signal>): List<Event> {
             }
         }
         baseline = f
+        partial = null
         bend = current
         candidate = null
     }
+    interrupt()
     return events
 }
 

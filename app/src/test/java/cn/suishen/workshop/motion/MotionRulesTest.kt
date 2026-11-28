@@ -146,4 +146,51 @@ class MotionRulesTest {
         )
         assertEquals(listOf("看着盘子和杯子"), splitBrief("看着盘子和杯子"))
     }
+
+    @Test
+    fun laterRepeatCompletesTheRequestedOrderAndSuppliesReplayBounds() {
+        val events =
+            listOf(
+                Event(Kind.PICK, 100, 600, "干扰动作"),
+                Event(Kind.SIT, 900, 1500, "坐下"),
+                Event(Kind.PICK, 1900, 2500, "目标动作"),
+            )
+        val rows = result("坐下", "拿杯", events = events)
+        assertEquals(listOf(Status.DONE, Status.REPEATED), rows.map { it.auto.status })
+        assertEquals(1900L, rows[1].auto.start)
+        assertEquals(2500L, rows[1].auto.end)
+        assertTrue(rows[1].auto.evidence.contains("目标动作"))
+        assertTrue(rows[1].auto.evidence.contains("100–600 毫秒"))
+    }
+
+    @Test
+    fun interruptedSitAndRisePreserveTheObservedPartialRange() {
+        for (sitting in listOf(true, false)) {
+            val before = if (sitting) 172.0 to .32 else 90.0 to .56
+            val after = if (sitting) 90.0 to .56 else 172.0 to .32
+            val samples =
+                (0L..2).map { Signal(it * 350, before.first, before.second, null, emptyList()) } +
+                    Signal(1050, after.first, after.second, null, emptyList())
+            val row =
+                align(listOf(if (sitting) "坐下" else "起身"), infer(samples), 1100, Coverage(1.0, 0.0))
+                    .single()
+            assertEquals(Status.UNCERTAIN, row.auto.status)
+            assertEquals(700L, row.auto.start)
+            assertEquals(1050L, row.auto.end)
+        }
+    }
+
+    @Test
+    fun grammarRequiresACompleteSupportedActionAndTheCupAsItsObject() {
+        val ambiguous =
+            listOf("拿着杯子坐下", "拿走杯子旁边的手机", "把手机放在杯子旁边", "拿起杯子喝一口水", "拿起水杯和手机", "坐下时把手举起来", "举起右手后坐下")
+        for (label in ambiguous) assertEquals(
+            label,
+            Status.UNSUPPORTED,
+            result(label).single().auto.status,
+        )
+        assertEquals(Kind.PICK, kindOf("把桌上的水杯拿起来"))
+        assertEquals(Kind.PLACE, kindOf("把杯子放回桌上"))
+        assertEquals(Kind.PICK, kindOf("伸手拿起桌上的水杯"))
+    }
 }

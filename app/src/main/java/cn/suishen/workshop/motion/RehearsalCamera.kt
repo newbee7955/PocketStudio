@@ -28,8 +28,9 @@ import java.io.File
 @Composable
 internal fun RehearsalCamera(
     newFile: () -> File,
-    onPending: (String) -> Unit,
+    onPending: (File) -> Unit,
     onReady: (File) -> Unit,
+    onDiscard: (File) -> Unit,
     onMessage: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -48,6 +49,8 @@ internal fun RehearsalCamera(
     var elapsed by remember { mutableLongStateOf(0L) }
     val report by rememberUpdatedState(onMessage)
     val ready by rememberUpdatedState(onReady)
+    val discard by rememberUpdatedState(onDiscard)
+    var writing by remember { mutableStateOf<File?>(null) }
     DisposableEffect(owner, view) {
         val future = ProcessCameraProvider.getInstance(context)
         var open = true
@@ -89,6 +92,8 @@ internal fun RehearsalCamera(
         )
         onDispose {
             open = false
+            writing?.let(discard)
+            writing = null
             active?.stop()
             preview?.let { provider?.unbind(it) }
             recordingUseCase?.let { provider?.unbind(it) }
@@ -109,6 +114,8 @@ internal fun RehearsalCamera(
                     try {
                         val output = newFile()
                         file = output
+                        writing = output
+                        onPending(output)
                         val options = FileOutputOptions.Builder(output).build()
                         val recording =
                             capture!!.output.prepareRecording(context, options).start(executor) { e
@@ -118,28 +125,24 @@ internal fun RehearsalCamera(
                                         elapsed =
                                             e.recordingStats.recordedDurationNanos / 1_000_000L
                                     is VideoRecordEvent.Finalize -> {
-                                        active = null
-                                        finishing = false
-                                        if (
-                                            (!e.hasError() ||
-                                                e.error ==
-                                                    VideoRecordEvent.Finalize
-                                                        .ERROR_SOURCE_INACTIVE) &&
-                                                output.length() > 0
-                                        )
-                                            ready(output)
-                                        else {
-                                            output.delete()
-                                            report("录像未完成，请重拍或导入本机视频。")
+                                        if (writing == output) {
+                                            writing = null
+                                            active = null
+                                            finishing = false
+                                            if (!e.hasError()) ready(output)
+                                            else {
+                                                discard(output)
+                                                report("录像未完成，请重拍或导入本机视频。")
+                                            }
                                         }
                                     }
                                 }
                             }
                         active = recording
                         elapsed = 0
-                        onPending(output.absolutePath)
                     } catch (e: Exception) {
-                        file?.delete()
+                        file?.let(discard)
+                        writing = null
                         report("无法开始录制：${e.localizedMessage.orEmpty()}")
                     }
                 }

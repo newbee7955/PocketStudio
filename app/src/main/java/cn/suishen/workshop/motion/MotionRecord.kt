@@ -1,5 +1,6 @@
 package cn.suishen.workshop.motion
 
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -28,7 +29,36 @@ internal data class MotionSession(
     val createdAt: Long? = null,
     val selected: Int = 0,
     val linkedBrief: String? = null,
+    val pendingPath: String? = null,
 ) {
+    fun beginCapture(file: File): MotionSession = copy(pendingPath = file.absolutePath)
+
+    fun abandonCapture(file: File, mediaDir: File): MotionSession {
+        if (pendingPath != file.absolutePath) return this
+        val pending = file.canonicalFile
+        if (
+            pending.parentFile == mediaDir.canonicalFile &&
+                pending != path?.let { File(it).canonicalFile }
+        )
+            pending.delete()
+        return copy(pendingPath = null)
+    }
+
+    fun acceptCapture(file: File): MotionSession =
+        if (pendingPath == file.absolutePath) withTake(file, "camera") else this
+
+    fun withTake(file: File, source: String): MotionSession =
+        copy(
+            source = source,
+            path = file.absolutePath,
+            pendingPath = null,
+            analysis = null,
+            stage = "source",
+            selected = 0,
+            recordId = null,
+            createdAt = null,
+        )
+
     fun identified(): MotionSession =
         if (recordId == null)
             copy(
@@ -48,6 +78,7 @@ internal data class MotionSession(
                 put("stage", stage)
                 put("selected", selected)
                 if (privateDraft) {
+                    put("pendingPath", pendingPath)
                     put("linkedBrief", linkedBrief)
                     put("mediaPath", path)
                     put("recordId", recordId)
@@ -152,6 +183,7 @@ internal data class MotionSession(
                 o.nullLong("createdAt"),
                 o.optInt("selected", 0),
                 o.nullString("linkedBrief"),
+                o.nullString("pendingPath"),
             )
         }
     }
