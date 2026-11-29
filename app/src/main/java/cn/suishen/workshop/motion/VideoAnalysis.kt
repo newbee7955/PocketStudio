@@ -61,7 +61,7 @@ private fun positiveDuration(reader: MediaMetadataRetriever): Long =
         it > 0
     } ?: throw IllegalArgumentException("无法读取视频时长。")
 
-internal suspend fun analyzeVideo(
+internal suspend fun analyzeDeskVideo(
     context: Context,
     file: File,
     source: String,
@@ -70,7 +70,7 @@ internal suspend fun analyzeVideo(
 ): Analysis =
     HeavyInference.run {
         withContext(Dispatchers.IO) {
-            require(source == "camera" || source == "import") { "录像来源无效。" }
+            require(source in listOf("camera", "import", "sample")) { "录像来源无效。" }
             val duration = videoDuration(file)
             progress(0, "正在打开本机模型")
             val files =

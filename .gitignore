@@ -7,5 +7,6 @@ local.properties
 *.jks
 *.keystore
 .work/
+app/offline-models/
 交付/
 .superpowers/

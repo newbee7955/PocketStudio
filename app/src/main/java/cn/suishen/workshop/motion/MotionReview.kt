@@ -9,6 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -42,7 +44,7 @@ internal fun MotionResults(
         "$completed / ${a.rows.size} 步完成 · ${if(a.source=="demo") "示例时间轴" else "本机视频"} · ${stamp(a.duration)}",
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    if (a.models.isNotEmpty())
+    if (a.decodedCount > 0)
         Text(
             "已读取 ${a.decodedCount} / ${a.sampleCount} 个采样画面",
             style = MaterialTheme.typography.bodySmall,
@@ -68,9 +70,16 @@ internal fun MotionResults(
                     )
                 }
                 Text(
-                    "${if(row.manual!=null) "人工复核" else "原始判断"} · ${range(j)}",
+                    "${if(row.manual!=null) "人工复核" else row.auto.trace?.engine ?: "原始判断"} · ${if(j.start != null) range(j) else if (!row.auto.trace?.windows.isNullOrEmpty()) "查看已检查画面" else range(j)}",
                     style = MaterialTheme.typography.bodySmall,
                 )
+                if (row.auto.trace != null)
+                    Text(
+                        j.evidence.lineSequence().first(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 3,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
             }
         }
     }
@@ -82,6 +91,8 @@ internal fun MotionResults(
         modifier = Modifier.fillMaxWidth(),
     )
     Button(onClick = save, modifier = Modifier.fillMaxWidth()) { Text("保存排练") }
+    if (a.rows.any { it.auto.trace != null } && a.source != "demo")
+        TextButton(onClick = { update(session.copy(stage = "source")) }) { Text("重新分析这条录像") }
     OutlinedButton(onClick = retake, modifier = Modifier.fillMaxWidth()) { Text("沿用清单再拍一条") }
 }
 
@@ -93,13 +104,38 @@ internal fun StepReplay(session: MotionSession, update: (MotionSession) -> Unit)
     val j = row.manual ?: row.auto
     var full by rememberSaveable(index, session.path) { mutableStateOf(false) }
     var edit by rememberSaveable(index) { mutableStateOf(false) }
-    val clipped = !full && j.start != null && j.end != null
+    val inspected = row.auto.trace?.windows.orEmpty().filter { it.frames.isNotEmpty() }
+    val defaultWindow =
+        inspected.indexOfFirst { w -> j.start?.let { it in w.frames } == true }.coerceAtLeast(0)
+    var selectedWindow by
+        rememberSaveable(row.stepId, session.path) { mutableIntStateOf(defaultWindow) }
+    var showWindow by rememberSaveable(row.stepId, session.path) { mutableStateOf(false) }
+    val window = inspected.getOrNull(selectedWindow)
+    val reviewedRange = j.start != null && j.end != null && !showWindow
+    val start = if (reviewedRange) j.start else window?.frames?.firstOrNull()
+    val end =
+        if (reviewedRange) j.end
+        else
+            window?.frames?.lastOrNull()?.let {
+                if (it == start) (it + 500).coerceAtMost(a.duration) else it
+            }
+    val clipped = !full && start != null && end != null && end > start
     Text("第 ${index+1} 步 · ${row.label}", style = MaterialTheme.typography.headlineSmall)
     session.path
         ?.takeIf { File(it).isFile }
-        ?.let { VideoPlayer(it, if (clipped) j.start else null, if (clipped) j.end else null) }
-        ?: Text("本机录像文件已移除。已保存的时间与判断仍可查看。", color = MaterialTheme.colorScheme.error)
-    Text(if (clipped) "步骤范围  ${range(j)}" else "全片  00:00.000 – ${stamp(a.duration)}")
+        ?.let {
+            // Media3's end is exclusive. Include the final evidence frame and enough context to see
+            // a quick gesture.
+            val playStart = if (clipped) (start!! - 350L).coerceAtLeast(0) else null
+            val playEnd = if (clipped) (end!! + 350L).coerceAtMost(a.duration) else null
+            key(row.stepId) { VideoPlayer(it, playStart, playEnd, autoPlay = clipped) }
+        } ?: Text("本机录像文件已移除。已保存的时间与判断仍可查看。", color = MaterialTheme.colorScheme.error)
+    Text(
+        if (clipped)
+            "${if (reviewedRange) "步骤范围" else "已检查片段"}  ${stamp(start!!)} – ${stamp(end!!)}"
+        else "全片  00:00.000 – ${stamp(a.duration)}"
+    )
+    if (clipped) Text("回放前后各保留最多 0.35 秒。", style = MaterialTheme.typography.bodySmall)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(
             enabled = index > 0,
@@ -113,8 +149,39 @@ internal fun StepReplay(session: MotionSession, update: (MotionSession) -> Unit)
         ) {
             Text("下一步")
         }
-        if (j.start != null && j.end != null)
+        if (start != null && end != null)
             TextButton(onClick = { full = !full }) { Text(if (clipped) "看全片" else "看此步") }
+    }
+    if (inspected.isNotEmpty()) {
+        Text("${row.auto.trace!!.engine} · 已检查片段", style = MaterialTheme.typography.titleSmall)
+        androidx.compose.foundation.lazy.LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(inspected.size) { i ->
+                val w = inspected[i]
+                FilterChip(
+                    !full && i == selectedWindow,
+                    {
+                        selectedWindow = i
+                        showWindow = true
+                        full = false
+                    },
+                    { Text(stamp(w.frames.first())) },
+                )
+            }
+        }
+        if (showWindow || !reviewedRange)
+            window?.let { Text(it.detail, style = MaterialTheme.typography.bodyMedium) }
+        if (showWindow && j.start != null)
+            TextButton(
+                onClick = {
+                    showWindow = false
+                    full = false
+                    selectedWindow = defaultWindow
+                }
+            ) {
+                Text("回到动作片段")
+            }
     }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -212,14 +279,15 @@ private fun ReviewDialog(row: Step, duration: Long, close: () -> Unit, apply: (S
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-internal fun VideoPlayer(path: String, start: Long?, end: Long?) {
+internal fun VideoPlayer(path: String, start: Long?, end: Long?, autoPlay: Boolean = false) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val player = remember(context) { ExoPlayer.Builder(context).build() }
+    var rendered by remember(path, start, end) { mutableStateOf(false) }
     var error by remember(path, start, end) { mutableStateOf<String?>(null) }
     var savedPosition by rememberSaveable(path, start, end) { mutableLongStateOf(0L) }
     DisposableEffect(player) { onDispose { player.release() } }
-    DisposableEffect(player, owner, path, start, end) {
+    DisposableEffect(player, owner, path, start, end, autoPlay) {
         val item =
             MediaItem.Builder()
                 .setUri(Uri.fromFile(File(path)))
@@ -235,12 +303,17 @@ internal fun VideoPlayer(path: String, start: Long?, end: Long?) {
                 .build()
         val listener =
             object : Player.Listener {
+                override fun onRenderedFirstFrame() {
+                    rendered = true
+                }
+
                 override fun onPlayerError(e: PlaybackException) {
                     error = "当前设备无法播放这段录像（${e.errorCodeName}）。"
                 }
             }
         player.addListener(listener)
-        player.playWhenReady = false
+        player.playWhenReady =
+            autoPlay && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         player.setMediaItem(item, savedPosition)
         player.prepare()
         val observer = LifecycleEventObserver { _, event ->
@@ -257,15 +330,21 @@ internal fun VideoPlayer(path: String, start: Long?, end: Long?) {
     }
     AndroidView(
         factory = {
-            PlayerView(it).apply {
-                this.player = player
-                setShowPreviousButton(false)
-                setShowNextButton(false)
-                setShowSubtitleButton(false)
-                controllerShowTimeoutMs = 3000
-            }
+            (android.view.LayoutInflater.from(it)
+                    .inflate(cn.suishen.workshop.R.layout.rehearsal_player, null) as PlayerView)
+                .apply {
+                    this.player = player
+                    setKeepContentOnPlayerReset(true)
+                    setShowPreviousButton(false)
+                    setShowNextButton(false)
+                    setShowSubtitleButton(false)
+                    controllerShowTimeoutMs = 3000
+                }
         },
-        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9),
+        modifier =
+            Modifier.fillMaxWidth().aspectRatio(16f / 9).semantics {
+                stateDescription = if (rendered) "录像画面已显示" else "正在载入录像画面"
+            },
     )
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }

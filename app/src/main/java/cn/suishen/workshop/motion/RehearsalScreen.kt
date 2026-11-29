@@ -182,7 +182,16 @@ fun RehearsalScreen(
     }
     BackHandler(onBack = ::back)
     val analysis = session.analysis
-    fun analyze(demo: Boolean, manual: Boolean = false) {
+    val custom = session.labels.any { kindOf(it) == Kind.OTHER }
+    var useService by rememberSaveable { mutableStateOf(false) }
+    var settings by rememberSaveable { mutableStateOf(false) }
+    var endpoint by remember { mutableStateOf(VisionEndpoint.configured(context)) }
+    if (settings)
+        VisionSettings(context) {
+            settings = false
+            endpoint = VisionEndpoint.configured(context)
+        }
+    fun analyze(demo: Boolean, manual: Boolean = false, service: VisionEndpoint? = null) {
         begin(if (demo) "正在读取示例标注" else "正在读取录像") {
             val source = if (demo) "demo" else session.source
             val file =
@@ -212,20 +221,6 @@ fun RehearsalScreen(
             val duration = videoDuration(file)
             val report =
                 when {
-                    demo -> {
-                        val events = demoEvents()
-                        val coverage = Coverage(1.0, 1.0)
-                        Analysis(
-                            source,
-                            duration,
-                            events,
-                            coverage,
-                            align(session.labels, events, duration, coverage),
-                            emptyMap(),
-                            0,
-                            0,
-                        )
-                    }
                     manual -> {
                         val c = Coverage(0.0, 0.0)
                         val rows =
@@ -235,7 +230,8 @@ fun RehearsalScreen(
                         Analysis(source, duration, emptyList(), c, rows, emptyMap(), 0, 0)
                     }
                     else ->
-                        analyzeVideo(context, file, source, session.labels) { percent, msg ->
+                        analyzeVideo(context, file, source, session.labels, service) { percent, msg
+                            ->
                             withContext(Dispatchers.Main.immediate) {
                                 progress = percent
                                 taskLabel = msg
@@ -247,11 +243,17 @@ fun RehearsalScreen(
                     source = source,
                     path = file.absolutePath,
                     stage = "review",
-                    analysis = report,
+                    analysis = session.retainReviews(report),
                     selected = 0,
                 )
             )
         }
+    }
+    fun requestAnalysis(demo: Boolean) {
+        if (custom && useService) {
+            if (endpoint == null) settings = true
+            else confirm = if (demo) "vision-demo" else "vision-take"
+        } else analyze(demo)
     }
     fun save() {
         val report = session.analysis ?: return
@@ -340,14 +342,39 @@ fun RehearsalScreen(
                     )
                 } else {
                     Text("选择排练录像", style = MaterialTheme.typography.headlineSmall)
-                    Text("单人固定机位，全身和杯子同时入镜。相机只录画面，录像在本机分析。")
+                    Text("让动作涉及的人物、双手和道具入镜。相机只录画面。")
+                    if (custom) {
+                        Text("自定义步骤的判断方式", style = MaterialTheme.typography.titleMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(!useService, { useService = false }, { Text("本机视觉 AI") })
+                            FilterChip(useService, { useService = true }, { Text("视觉服务") })
+                        }
+                        if (useService) {
+                            Text(
+                                endpoint?.let { "视觉模型 · ${it.model}（${it.host}）" }
+                                    ?: "配置可读取多张图片的视觉模型后即可使用。"
+                            )
+                            TextButton(onClick = { settings = true }) { Text("配置录像视觉服务") }
+                        } else
+                            Text(
+                                "在本机按时间取帧核对。首次使用会准备模型，中文要求会先在本机翻译。",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                    }
                     if (session.path != null && session.source != "demo") {
                         Text(
-                            if (session.source == "camera") "已拍摄录像" else "已导入录像",
+                            when (session.source) {
+                                "camera" -> "已拍摄录像"
+                                "sample" -> "已选择真人示例"
+                                else -> "已导入录像"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                         )
                         if (File(session.path!!).isFile) VideoPlayer(session.path!!, null, null)
-                        Button(onClick = { analyze(false) }, modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = { requestAnalysis(false) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
                             Text("开始逐步分析")
                         }
                         TextButton(onClick = { analyze(false, true) }) { Text("直接按原片人工复核") }
@@ -361,7 +388,29 @@ fun RehearsalScreen(
                     ) {
                         Text("导入本机视频")
                     }
-                    DemoCard { analyze(true) }
+                    if (custom)
+                        OutlinedButton(
+                            onClick = {
+                                begin("正在打开真人录像") {
+                                    val dest = store.newFile("mp4")
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            context.assets.open("demo/movement.mp4").use { input ->
+                                                dest.outputStream().use(input::copyTo)
+                                            }
+                                        }
+                                        attach(dest, "sample")
+                                    } catch (e: Throwable) {
+                                        dest.delete()
+                                        throw e
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("使用真人动作示例")
+                        }
+                    DemoCard { requestAnalysis(true) }
                 }
             }
             else ->
@@ -397,6 +446,30 @@ fun RehearsalScreen(
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("返回") } },
         )
+    if (confirm == "vision-demo" || confirm == "vision-take") {
+        val dest = endpoint
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text("发送本次排练的采样画面？") },
+            text = {
+                Text(
+                    "本次将动作清单和最多 64 张采样画面发送到 ${dest?.host.orEmpty()}，由 ${dest?.model.orEmpty()} 判断。原视频文件和声音留在本机。"
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val demo = confirm == "vision-demo"
+                        confirm = null
+                        if (dest != null) analyze(demo, service = dest)
+                    }
+                ) {
+                    Text("发送画面并分析")
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("取消") } },
+        )
+    }
     if (confirm == "ai")
         AlertDialog(
             onDismissRequest = { confirm = null },
@@ -461,10 +534,19 @@ private fun PlanEditor(
     Text("写下动作要求", style = MaterialTheme.typography.headlineSmall)
     OutlinedTextField(
         s.brief,
-        { update(s.copy(brief = it)) },
+        { text ->
+            update(
+                s.copy(
+                    brief = text,
+                    labels = splitBrief(text),
+                    title = if (s.title == "桌边动作排练") "人物动作排练" else s.title,
+                )
+            )
+        },
         modifier = Modifier.fillMaxWidth(),
         label = { Text("动作台本") },
-        placeholder = { Text("例如：坐下，然后拿起杯子，放下杯子后起身。") },
+        supportingText = { Text("改写台本后会重新拆步，下方清单可逐项调整。") },
+        placeholder = { Text("例如：先做开合跳，然后双手撑地，把双腿向后蹬直。") },
         minLines = 2,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

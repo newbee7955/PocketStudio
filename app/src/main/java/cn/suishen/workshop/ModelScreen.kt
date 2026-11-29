@@ -109,6 +109,8 @@ fun SettingsScreen(store: StudioStore) {
     val ctx = store.context
     val prefs = remember { Services.prefs(ctx) }
     val job = rememberJobUi()
+    var visionDialog by rememberSaveable { mutableStateOf(false) }
+    if (visionDialog) cn.suishen.workshop.motion.VisionSettings(ctx) { visionDialog = false }
     var mode by rememberSaveable { mutableStateOf(AssistantEngine.mode(ctx)) }
     var endpoint by rememberSaveable { mutableStateOf(prefs.getString("endpoint", "").orEmpty()) }
     var model by rememberSaveable { mutableStateOf(prefs.getString("model", "").orEmpty()) }
@@ -172,6 +174,7 @@ fun SettingsScreen(store: StudioStore) {
                 visualTransformation = PasswordVisualTransformation(),
             )
         }
+        OutlinedButton({ visionDialog = true }) { Text("配置录像视觉服务") }
         Text("工单服务台", style = MaterialTheme.typography.titleMedium)
         FormField("HTTPS 工单创建接口", ticket, { ticket = it })
         OutlinedTextField(

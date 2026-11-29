@@ -16,8 +16,8 @@ android {
         applicationId = "cn.suishen.workshop"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
@@ -41,6 +41,17 @@ if (compactModels) {
     }
     android.sourceSets.getByName("main").assets.setSrcDirs(listOf(compactDirectory.get().asFile))
     tasks.named("preBuild").configure { dependsOn(prepareCompactAssets) }
+} else {
+    val modelAssets = layout.projectDirectory.dir("offline-models")
+    val prepareRehearsalModels = tasks.register<Exec>("prepareRehearsalModels") {
+        val script = rootProject.file("scripts/prepare_rehearsal_models.py")
+        inputs.files(script, file("src/main/assets/model-lock.json"))
+        outputs.dir(modelAssets)
+        if (System.getProperty("os.name").startsWith("Windows")) commandLine("py", "-3", script)
+        else commandLine("python3", script)
+    }
+    android.sourceSets.getByName("main").assets.srcDir(modelAssets)
+    tasks.named("preBuild").configure { dependsOn(prepareRehearsalModels) }
 }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))

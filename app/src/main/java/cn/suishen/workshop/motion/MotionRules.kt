@@ -34,6 +34,7 @@ internal data class Judgment(
     val start: Long?,
     val end: Long?,
     val evidence: String,
+    val trace: VisualTrace? = null,
 )
 
 internal data class Step(

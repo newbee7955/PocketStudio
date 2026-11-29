@@ -14,6 +14,8 @@ def main():
             continue
         for part in pack["files"]:
             path = assets / "models" / pack["id"] / part["file"]
+            if pack["id"] in {"video-vlm", "language-zh"}:
+                path = assets.parents[2] / "offline-models" / "models" / pack["id"] / part["file"]
             digest = hashlib.sha256()
             with path.open("rb") as stream:
                 for block in iter(lambda: stream.read(1024 * 1024), b""):

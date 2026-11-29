@@ -19,7 +19,7 @@ class RehearsalMediaTest {
                 file.outputStream().use(input::copyTo)
             }
             val labels = listOf("坐下", "拿杯", "放杯", "起身", "转圈")
-            val report = analyzeVideo(context, file, "import", labels) { _, _ -> }
+            val report = analyzeDeskVideo(context, file, "import", labels) { _, _ -> }
             assertEquals("import", report.source)
             assertTrue(report.duration > 11000)
             assertEquals(3, report.models.size)

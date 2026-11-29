@@ -41,6 +41,18 @@ internal data class MotionSession(
     val takeId: String = recordId ?: UUID.randomUUID().toString(),
     val sourceId: String = sourceIdentity(source, path, takeId),
 ) {
+    fun retainReviews(next: Analysis): Analysis {
+        val old = analysis ?: return next
+        return next.copy(
+            rows =
+                next.rows.mapIndexed { i, row ->
+                    val prior = old.rows.getOrNull(i)?.takeIf { it.label == row.label }
+                    if (prior == null) row
+                    else row.copy(manual = prior.manual, stepId = prior.stepId)
+                }
+        )
+    }
+
     fun beginCapture(file: File): MotionSession = copy(pendingPath = file.absolutePath)
 
     fun abandonCapture(file: File, mediaDir: File): MotionSession {
@@ -102,12 +114,14 @@ internal data class MotionSession(
                     put(
                         "method",
                         when {
+                            a.rows.any { it.auto.trace != null } -> "step-visual-evidence-v1"
                             a.source == "demo" -> "desk-animation-annotations-v1"
                             a.models.isEmpty() -> "manual-review"
                             else -> "mediapipe-tasks-vision-0.10.32 / single-person-desk-rules-v1"
                         },
                     )
-                    put("sampleIntervalMs", if (a.models.isEmpty()) 0 else SAMPLE_MS)
+                    if (a.rows.none { it.auto.trace != null })
+                        put("sampleIntervalMs", if (a.models.isEmpty()) 0 else SAMPLE_MS)
                     put("frameTiming", a.frameTiming)
                     put("samplesRequested", a.sampleCount)
                     put("samplesDecoded", a.decodedCount)
@@ -230,6 +244,7 @@ private fun Judgment.json() =
         .put("startMs", start ?: JSONObject.NULL)
         .put("endMs", end ?: JSONObject.NULL)
         .put("evidence", evidence)
+        .put("visualEvidence", trace?.json())
 
 private fun JSONObject.judgment() =
     Judgment(
@@ -237,6 +252,7 @@ private fun JSONObject.judgment() =
         nullLong("startMs"),
         nullLong("endMs"),
         getString("evidence"),
+        readTrace(optJSONObject("visualEvidence")),
     )
 
 internal fun startSession(
