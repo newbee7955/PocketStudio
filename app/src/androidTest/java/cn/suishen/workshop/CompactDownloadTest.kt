@@ -12,6 +12,18 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class CompactDownloadTest {
     @Test
+    fun kokoroDownloadsItsPinnedWeightsAndVoicesOnFirstUse() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val pack = Models.list(ctx).first { it.id == "tts" }
+        assumeTrue(!pack.bundled)
+        Models.remove(ctx, pack)
+        val dir = Models.ensure(ctx, pack.id)
+        assertTrue(Models.installed(ctx, pack))
+        assertEquals(114203914L, java.io.File(dir, "model.int8.onnx").length())
+        assertEquals(53790720L, java.io.File(dir, "voices.bin").length())
+    }
+
+    @Test
     fun absentPoseModelDownloadsAndMatchesItsPinnedDigest() = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val pack = Models.list(ctx).first { it.id == "pose" }

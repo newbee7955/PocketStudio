@@ -57,8 +57,8 @@ class SoundModelsTest {
     @Test fun synthesizesAnAudibleChineseWaveAtNativeSampleRate() = runBlocking {
         val out = File.createTempFile("sherpa-test", ".wav", ctx.cacheDir)
         try {
-            val rate = synthesize(ctx, "你好，今天开始排练。", 10, 1.0f, out)
-            assertEquals(8000, rate)
+            val rate = synthesize(ctx, "你好，今天开始排练。", 3, 1.0f, out)
+            assertEquals(24000, rate)
             assertTrue(out.length() > 8000)
             var peak = 0f
             val samples = decodeAudio(out) { block -> block.forEach { peak = maxOf(peak, kotlin.math.abs(it)) } }

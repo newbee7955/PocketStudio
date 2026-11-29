@@ -187,57 +187,81 @@
     },
     {
       "id": "tts",
-      "title": "普通话合成",
-      "use": "AISHELL-3 VITS 多音色",
+      "title": "Kokoro 中文语音",
+      "use": "台词试音 · 100 种中文音色 · 24 kHz",
       "bundled": true,
       "files": [
         {
           "file": "date.fst",
           "bytes": 59154,
           "sha256": "eb8aa079ae3cb81d8f4404992f39d61a0cb990947512b5b8d1e54d1f6980e718",
-          "url": "https://huggingface.co/csukuangfj/icefall-tts-aishell3-vits-low-2024-04-06/resolve/57345c004e13ed640e408c4c29ab56187b18f065/data/date.fst",
+          "url": "https://huggingface.co/csukuangfj/kokoro-int8-multi-lang-v1_1/resolve/1355334be009ccce397060ee639a874137a128fa/date-zh.fst",
           "license": "Apache-2.0",
-          "source": "vits-icefall-zh-aishell3/date.fst"
+          "source": "kokoro-int8-multi-lang-v1_1/date-zh.fst",
+          "mirror": "https://hf-mirror.com/csukuangfj/kokoro-int8-multi-lang-v1_1/resolve/1355334be009ccce397060ee639a874137a128fa/date-zh.fst"
         },
         {
-          "file": "lexicon.txt",
-          "bytes": 2042943,
-          "sha256": "ab2e61d357551e7b24ddd965d924aca784c20165ff58c150794e539c6b5e9e35",
-          "url": "https://huggingface.co/csukuangfj/icefall-tts-aishell3-vits-low-2024-04-06/resolve/57345c004e13ed640e408c4c29ab56187b18f065/data/lexicon.txt",
+          "file": "lexicon-us-en.txt",
+          "bytes": 5956885,
+          "sha256": "7daaab53a181be9885b853a8582bf1838186317e5dadacbcef9c426d6fa0da14",
+          "url": "https://huggingface.co/csukuangfj/kokoro-int8-multi-lang-v1_1/resolve/1355334be009ccce397060ee639a874137a128fa/lexicon-us-en.txt",
           "license": "Apache-2.0",
-          "source": "vits-icefall-zh-aishell3/lexicon.txt"
+          "source": "kokoro-int8-multi-lang-v1_1/lexicon-us-en.txt",
+          "mirror": "https://hf-mirror.com/csukuangfj/kokoro-int8-multi-lang-v1_1/resolve/1355334be009ccce397060ee639a874137a128fa/lexicon-us-en.txt"
         },
         {
-          "file": "model.onnx",
-          "bytes": 30482262,
-          "sha256": "5511d651b7840c0a93a6bbfd4afd070a2c7f39ca1ec3ff2ecd73191519bbb852",
-          "url": "https://huggingface.co/csukuangfj/icefall-tts-aishell3-vits-low-2024-04-06/resolve/57345c004e13ed640e408c4c29ab56187b18f065/exp/vits-epoch-960.onnx",
+          "file": "lexicon-zh.txt",
+          "bytes": 2120131,
+          "sha256": "fea060803db3e59193987f1a3436f56917bda09f3b3595b6588e46ae60cebf93",
+          "url": "https://huggingface.co/csukuangfj/kokoro-int8-multi-lang-v1_1/resolve/1355334be009ccce397060ee639a874137a128fa/lexicon-zh.txt",
           "license": "Apache-2.0",
-          "source": "vits-icefall-zh-aishell3/model.onnx"
+          "source": "kokoro-int8-multi-lang-v1_1/lexicon-zh.txt",
+          "mirror": "https://hf-mirror.com/csukuangfj/kokoro-int8-multi-lang-v1_1/resolve/1355334be009ccce397060ee639a874137a128fa/lexicon-zh.txt"
+        },
+        {
+          "file": "model.int8.onnx",
+          "bytes": 114203914,
+          "sha256": "05d793700b0b507f760c183c0e39bdd6a97b43d32fdc7bf7b54a5179f1b11222",
+          "url": "https://huggingface.co/csukuangfj/kokoro-int8-multi-lang-v1_1/resolve/1355334be009ccce397060ee639a874137a128fa/model.int8.onnx",
+          "license": "Apache-2.0",
+          "source": "kokoro-int8-multi-lang-v1_1/model.int8.onnx",
+          "mirror": "https://hf-mirror.com/csukuangfj/kokoro-int8-multi-lang-v1_1/resolve/1355334be009ccce397060ee639a874137a128fa/model.int8.onnx"
         },
         {
           "file": "number.fst",
           "bytes": 64482,
           "sha256": "743f402181fcfebf76cc2f0546b71fa26476e626fbe4e460fb7b4c3a7a8bd5bd",
-          "url": "https://huggingface.co/csukuangfj/icefall-tts-aishell3-vits-low-2024-04-06/resolve/57345c004e13ed640e408c4c29ab56187b18f065/data/number.fst",
+          "url": "https://huggingface.co/csukuangfj/kokoro-int8-multi-lang-v1_1/resolve/1355334be009ccce397060ee639a874137a128fa/number-zh.fst",
           "license": "Apache-2.0",
-          "source": "vits-icefall-zh-aishell3/number.fst"
+          "source": "kokoro-int8-multi-lang-v1_1/number-zh.fst",
+          "mirror": "https://hf-mirror.com/csukuangfj/kokoro-int8-multi-lang-v1_1/resolve/1355334be009ccce397060ee639a874137a128fa/number-zh.fst"
         },
         {
           "file": "phone.fst",
           "bytes": 88630,
           "sha256": "1ac2b6fa56b1442320c4de7db08353bab8963a2b57f365eebcdd3a2d3562f8d7",
-          "url": "https://huggingface.co/csukuangfj/icefall-tts-aishell3-vits-low-2024-04-06/resolve/57345c004e13ed640e408c4c29ab56187b18f065/data/phone.fst",
+          "url": "https://huggingface.co/csukuangfj/kokoro-int8-multi-lang-v1_1/resolve/1355334be009ccce397060ee639a874137a128fa/phone-zh.fst",
           "license": "Apache-2.0",
-          "source": "vits-icefall-zh-aishell3/phone.fst"
+          "source": "kokoro-int8-multi-lang-v1_1/phone-zh.fst",
+          "mirror": "https://hf-mirror.com/csukuangfj/kokoro-int8-multi-lang-v1_1/resolve/1355334be009ccce397060ee639a874137a128fa/phone-zh.fst"
         },
         {
           "file": "tokens.txt",
-          "bytes": 1671,
-          "sha256": "50b45a7b7de1752fd3c7b4755661c285f1547f59186eca2281089a81307ad953",
-          "url": "https://huggingface.co/csukuangfj/icefall-tts-aishell3-vits-low-2024-04-06/resolve/57345c004e13ed640e408c4c29ab56187b18f065/data/tokens.txt",
+          "bytes": 1111,
+          "sha256": "931ab2df2400cd65d580a22402024c2347ced8ae9ea300e545144b1aacc48e14",
+          "url": "https://huggingface.co/csukuangfj/kokoro-int8-multi-lang-v1_1/resolve/1355334be009ccce397060ee639a874137a128fa/tokens.txt",
           "license": "Apache-2.0",
-          "source": "vits-icefall-zh-aishell3/tokens.txt"
+          "source": "kokoro-int8-multi-lang-v1_1/tokens.txt",
+          "mirror": "https://hf-mirror.com/csukuangfj/kokoro-int8-multi-lang-v1_1/resolve/1355334be009ccce397060ee639a874137a128fa/tokens.txt"
+        },
+        {
+          "file": "voices.bin",
+          "bytes": 53790720,
+          "sha256": "e64a5a581d8c2a350d848f51c3121657cd83aa07ed6109172177345874a7244c",
+          "url": "https://huggingface.co/csukuangfj/kokoro-int8-multi-lang-v1_1/resolve/1355334be009ccce397060ee639a874137a128fa/voices.bin",
+          "license": "Apache-2.0",
+          "source": "kokoro-int8-multi-lang-v1_1/voices.bin",
+          "mirror": "https://hf-mirror.com/csukuangfj/kokoro-int8-multi-lang-v1_1/resolve/1355334be009ccce397060ee639a874137a128fa/voices.bin"
         }
       ]
     },

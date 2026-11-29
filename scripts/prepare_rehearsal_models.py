@@ -24,19 +24,35 @@ def verified(path, part):
 
 def main():
     for pack in json.loads(LOCK.read_text("utf-8"))["packs"]:
-        if pack["id"] not in {"video-vlm", "language-zh"}:
+        if pack["id"] not in {"video-vlm", "language-zh", "tts"}:
             continue
         for part in pack["files"]:
+            bundled = LOCK.parent / "models" / pack["id"] / part["file"]
+            if bundled.is_file():
+                if not verified(bundled, part):
+                    raise ValueError(f"Integrity check failed for {bundled}")
+                continue
             target = MODEL_CACHE / pack["id"] / part["file"]
             if verified(target, part):
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
             fd, name = tempfile.mkstemp(dir=target.parent, suffix=".part")
             try:
-                with os.fdopen(fd, "wb") as dst, urllib.request.urlopen(part["url"], timeout=120) as src:
-                    shutil.copyfileobj(src, dst, 1024 * 1024)
-                if not verified(Path(name), part):
-                    raise ValueError(f"Integrity check failed for {target.name}")
+                urls = [part["url"]] + ([part["mirror"]] if part.get("mirror") else [])
+                with os.fdopen(fd, "wb") as dst:
+                    for index, url in enumerate(urls):
+                        try:
+                            dst.seek(0)
+                            dst.truncate()
+                            with urllib.request.urlopen(url, timeout=120) as src:
+                                shutil.copyfileobj(src, dst, 1024 * 1024)
+                            dst.flush()
+                            if not verified(Path(name), part):
+                                raise ValueError(f"Integrity check failed for {target.name}")
+                            break
+                        except (OSError, ValueError):
+                            if index == len(urls) - 1:
+                                raise
                 os.replace(name, target)
             finally:
                 Path(name).unlink(missing_ok=True)

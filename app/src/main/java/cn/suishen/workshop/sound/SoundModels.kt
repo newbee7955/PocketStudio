@@ -51,11 +51,16 @@ internal suspend fun transcribe(ctx: Context, file: File): Transcript = withCont
 
 internal suspend fun synthesize(ctx: Context, text: String, voice: Int, speed: Float, out: File): Int = withContext(Dispatchers.Default) {
     require(text.isNotBlank()) { "请先输入台词" }
+    require(KokoroVoices.isChinese(voice)) { "请选择 Kokoro 中文音色" }
     val model = Models.ensure(ctx, "tts")
     fun path(name: String) = File(model, name).absolutePath
     val config = OfflineTtsConfig(
-        model = OfflineTtsModelConfig(vits = OfflineTtsVitsModelConfig(
-            model = path("model.onnx"), lexicon = path("lexicon.txt"), tokens = path("tokens.txt")), numThreads = 2),
+        model = OfflineTtsModelConfig(kokoro = OfflineTtsKokoroModelConfig(
+            model = path("model.int8.onnx"),
+            voices = path("voices.bin"),
+            tokens = path("tokens.txt"),
+            lexicon = listOf("lexicon-us-en.txt", "lexicon-zh.txt").joinToString(",") { path(it) },
+        ), numThreads = 2),
         ruleFsts = listOf("phone.fst", "date.fst", "number.fst").joinToString(",") { path(it) })
     val tts = OfflineTts(null, config)
     try {

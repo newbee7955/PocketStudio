@@ -14,7 +14,7 @@ def main():
             continue
         for part in pack["files"]:
             path = assets / "models" / pack["id"] / part["file"]
-            if pack["id"] in {"video-vlm", "language-zh"}:
+            if not path.is_file() and pack["id"] in {"video-vlm", "language-zh", "tts"}:
                 path = assets.parents[2] / "offline-models" / "models" / pack["id"] / part["file"]
             digest = hashlib.sha256()
             with path.open("rb") as stream:

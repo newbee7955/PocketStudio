@@ -13,7 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
-data class ModelPart(val file: String, val bytes: Long, val sha: String, val url: String)
+data class ModelPart(val file: String, val bytes: Long, val sha: String, val url: String, val mirror: String = "")
 
 data class ModelPack(
     val id: String,
@@ -58,6 +58,7 @@ object Models {
                                             f.getLong("bytes"),
                                             f.getString("sha256"),
                                             f.optString("url"),
+                                            f.optString("mirror"),
                                         )
                                     },
                                     (0 until files.length()).all {
@@ -133,6 +134,7 @@ object Models {
                             "内部存储空间不足，还需要约 " + (required / 1000000 + 4) + " MB"
                         }
                         val included = ctx.assets.list("models/" + id).orEmpty().toSet()
+                        var preferMirror = false
                         for (part in p.parts) {
                             val out = File(dir, part.file)
                             out.parentFile?.mkdirs()
@@ -143,44 +145,9 @@ object Models {
                                 ctx.assets.open("models/" + p.id + "/" + part.file).use { input ->
                                     tmp.outputStream().use { input.copyTo(it) }
                                 }
+                                verifyPart(tmp, part)
                             } else {
-                                require(part.url.startsWith("https://")) { "缺少模型下载地址" }
-                                val conn = URL(part.url).openConnection() as HttpsURLConnection
-                                try {
-                                    conn.connectTimeout = 15000
-                                    conn.readTimeout = 45000
-                                    val start =
-                                        tmp.length().takeIf { it in 1 until part.bytes } ?: 0
-                                    if (start > 0)
-                                        conn.setRequestProperty("Range", "bytes=" + start + "-")
-                                    val status = conn.responseCode
-                                    if (status !in listOf(200, 206))
-                                        throw IOException("下载未成功，HTTP " + status)
-                                    val append =
-                                        start > 0 &&
-                                            status == 206 &&
-                                            conn
-                                                .getHeaderField("Content-Range")
-                                                ?.startsWith("bytes " + start + "-") == true
-                                    check(status != 206 || append || start == 0L) { "下载位置不一致" }
-                                    conn.inputStream.use { input ->
-                                        java.io.FileOutputStream(tmp, append).use { output ->
-                                            val buf = ByteArray(65536)
-                                            while (true) {
-                                                currentCoroutineContext().ensureActive()
-                                                val n = input.read(buf)
-                                                if (n < 0) break
-                                                output.write(buf, 0, n)
-                                            }
-                                        }
-                                    }
-                                } finally {
-                                    conn.disconnect()
-                                }
-                            }
-                            if (tmp.length() != part.bytes || hash(tmp) != part.sha) {
-                                tmp.delete()
-                                throw IOException(p.title + "校验失败，请重新准备")
+                                preferMirror = downloadPart(part, tmp, preferMirror)
                             }
                             java.nio.file.Files.move(
                                 tmp.toPath(),
@@ -193,6 +160,57 @@ object Models {
                     if (p.parts.size == 1) File(dir, p.parts.first().file) else dir
                 }
         }
+
+    private fun verifyPart(tmp: File, part: ModelPart) {
+        if (tmp.length() != part.bytes || hash(tmp) != part.sha) {
+            tmp.delete()
+            throw IOException("模型文件校验失败：" + part.file)
+        }
+    }
+
+    private suspend fun downloadPart(part: ModelPart, tmp: File, preferMirror: Boolean): Boolean {
+        val urls = listOf(part.url, part.mirror).filter { it.isNotBlank() }.distinct()
+        require(urls.isNotEmpty() && urls.all { it.startsWith("https://") }) { "缺少模型 HTTPS 下载地址" }
+        val ordered = if (preferMirror) urls.asReversed() else urls
+        for ((index, url) in ordered.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            try {
+                fetch(url, tmp, part.bytes)
+                verifyPart(tmp, part)
+                return url == part.mirror
+            } catch (e: IOException) {
+                currentCoroutineContext().ensureActive()
+                if (index == ordered.lastIndex) throw e
+            }
+        }
+        error("缺少模型下载地址")
+    }
+
+    private suspend fun fetch(url: String, tmp: File, bytes: Long) {
+        val conn = URL(url).openConnection() as HttpsURLConnection
+        try {
+            conn.connectTimeout = 15000
+            conn.readTimeout = 45000
+            val start = tmp.length().takeIf { it in 1 until bytes } ?: 0L
+            if (start > 0) conn.setRequestProperty("Range", "bytes=$start-")
+            val status = conn.responseCode
+            if (status != 200 && status != 206) throw IOException("下载未成功，HTTP $status")
+            if (status == 206 && conn.getHeaderField("Content-Range")?.startsWith("bytes $start-") != true) {
+                throw IOException("下载位置不一致")
+            }
+            conn.inputStream.use { input ->
+                java.io.FileOutputStream(tmp, status == 206 && start > 0).use { output ->
+                    val buf = ByteArray(65536)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        output.write(buf, 0, n)
+                    }
+                }
+            }
+        } finally { conn.disconnect() }
+    }
 
     private fun hash(f: File): String {
         val digest = MessageDigest.getInstance("SHA-256")

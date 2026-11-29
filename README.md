@@ -23,7 +23,7 @@
 | 表情动捕 | 中性校准、面部或可选的面部＋上身＋双手 → 曲线回看、截取、时间戳 JSON |
 | 隔空画板 | 捏合或触屏 → 可撤销的笔画轨迹、透明 PNG |
 | 环境声提醒 | 麦克风或本地文件 → 分类事件、时间和 CSV。持续监听通过前台通知手动停止 |
-| 台词试音 | 可编辑普通话台词 → 本机合成、回听和 WAV |
+| 台词试音 | 输入台词、选择 Kokoro 中文女声或男声及语速 → 本机合成、回听和导出 24 kHz WAV |
 | 录音转字幕 | 麦克风、音频或视频音轨 → 中英分段转写、校时改字和 SRT |
 | 素材搜索 | 中文描述或参考图 → 图片、命中视频帧与原片时间 |
 | 资料查询 | PDF、TXT 或 Markdown → 语义和关键词检索、原页或段落、摘录 TXT |
@@ -43,7 +43,9 @@
 .\gradlew.bat -PcompactModels=true :app:bundleRelease
 ```
 
-首次构建完整包会从固定修订下载上述两个模型包并逐件校验 SHA-256，缓存位于 `app/offline-models`。也可以提前运行 `python scripts/prepare_rehearsal_models.py`。按需版构建跳过这一步。
+台词试音使用 Kokoro v1.1 中文 INT8 模型，提供 55 种女声和 45 种男声。女声 01 和男声 01 分别是试听样本的 zf_001 和 zm_009。按需版首次使用需下载约 176 MB，主站连接失败时会从同一修订的镜像获取并校验文件。旧作品仍可回听和导出原有 WAV，重新生成会使用 Kokoro。
+
+首次构建完整包会从固定修订下载动作分析和台词试音所需的模型文件，逐件校验 SHA-256，缓存位于 `app/offline-models`。也可以提前运行 `python scripts/prepare_rehearsal_models.py`。按需版构建跳过这一步。
 
 完整离线 APK 在 `app/build/outputs/apk/debug`。按需下载版的输出根目录为 `app/build/compact/outputs`。交付目录保留分别命名的安装包与 SHA-256。交付 APK 使用 Android 调试签名，可直接侧载测试。商店发布需要由发行方管理正式签名；Release 构建默认使用 Android Studio 的签名流程。
 

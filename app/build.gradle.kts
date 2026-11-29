@@ -16,8 +16,8 @@ android {
         applicationId = "cn.suishen.workshop"
         minSdk = 28
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
@@ -46,6 +46,7 @@ if (compactModels) {
     val prepareRehearsalModels = tasks.register<Exec>("prepareRehearsalModels") {
         val script = rootProject.file("scripts/prepare_rehearsal_models.py")
         inputs.files(script, file("src/main/assets/model-lock.json"))
+        inputs.dir("src/main/assets/models/tts")
         outputs.dir(modelAssets)
         if (System.getProperty("os.name").startsWith("Windows")) commandLine("py", "-3", script)
         else commandLine("python3", script)

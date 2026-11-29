@@ -45,6 +45,10 @@ private fun SoundEditor(id: String, draftKey: String, store: StudioStore, existi
         draft = next
         store.setDraft(draftKey, next.json(id))
     }
+    fun editSpeech(next: SoundDraft) {
+        if (session.playing) session.stopPlayback()
+        update(next)
+    }
     var editIndex by remember { mutableIntStateOf(-1) }
     var page by remember { mutableIntStateOf(0) }
     var elapsed by remember { mutableLongStateOf(0) }
@@ -166,7 +170,7 @@ private fun SoundEditor(id: String, draftKey: String, store: StudioStore, existi
             }
         }
         val summary = when (id) {
-            "tts" -> "音色 " + snap.voice + " · " + snap.speed + " 倍速 · " + snap.rate + " Hz"
+            "tts" -> snap.recordedVoiceLabel + " · " + snap.speed + " 倍速 · " + snap.rate + " Hz"
             "asr" -> "中英转写 · " + snap.cues.size + " 段 · " + clockText(snap.duration)
             else -> snap.events.size.toString() + " 个声音事件 · " + clockText(snap.duration)
         }
@@ -197,25 +201,27 @@ private fun SoundEditor(id: String, draftKey: String, store: StudioStore, existi
         }
         FormField("作品名称", draft.title, { update(draft.copy(title = it)) })
         if (id == "tts") {
-            FormField("台词", draft.text, { if (!busy) update(draft.copy(text = it, path = "", analyzed = false)) }, 4)
+            FormField("台词", draft.text, { if (!busy) editSpeech(draft.forSynthesis(text = it)) }, 4)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = !busy, onClick = { update(draft.copy(text = "镜头准备好了。等风声停下来，我们就开拍。", path = "", analyzed = false)) }) { Text("填入示例台词") }
+                OutlinedButton(enabled = !busy, onClick = { editSpeech(draft.forSynthesis(text = "镜头准备好了。等风声停下来，我们就开拍。")) }) { Text("填入示例台词") }
             }
-            FormField("音色编号（0–173）", draft.voice, {
-                if (!busy && it.length <= 3 && it.all(Char::isDigit)) update(draft.copy(voice = it, path = "", analyzed = false))
-            })
+            TtsVoicePicker(draft.synthesisVoice, !busy) { editSpeech(draft.forSynthesis(speaker = it)) }
+            val pack = remember { Models.list(ctx).first { it.id == "tts" } }
+            val needsDownload = remember(pack, busy, draft.path) { !pack.bundled && !Models.installed(ctx, pack) }
+            if (needsDownload) Text("首次合成需下载约 ${pack.size / 1_000_000} MB，之后可离线使用。", style = MaterialTheme.typography.bodySmall)
             Text("语速")
             Chips(listOf("0.8", "1.0", "1.2", "1.5"), draft.speed) {
-                if (!busy) update(draft.copy(speed = it, path = "", analyzed = false))
+                if (!busy && it != draft.speed) editSpeech(draft.forSynthesis(speed = it))
             }
-            Primary("生成试音", !busy && draft.text.isNotBlank() && draft.voice.toIntOrNull() in 0..173) {
+            Primary("生成试音", !busy && draft.text.isNotBlank()) {
                 session.run("合成台词") {
+                    val input = draft.forSynthesis()
                     val out = store.newFile("wav")
-                    val rate = synthesize(ctx, draft.text, draft.voice.toInt(), draft.speed.toFloat(), out)
-                    update(draft.copy(path = out.absolutePath, rate = rate, analyzed = true))
+                    val rate = synthesize(ctx, input.text, input.synthesisVoice, input.speed.toFloat(), out)
+                    update(input.copy(title = draft.title, path = out.absolutePath, rate = rate, analyzed = true))
                 }
             }
-            if (draft.path.isNotBlank()) Text("已生成 WAV · " + draft.rate + " Hz")
+            if (draft.path.isNotBlank()) Text("已生成 WAV · " + draft.recordedVoiceLabel + " · " + draft.rate + " Hz")
         } else {
             if (id == "asr") {
                 Text("素材语种")
@@ -323,6 +329,32 @@ private fun SoundEditor(id: String, draftKey: String, store: StudioStore, existi
                 editIndex = -1
             }, enabled = valid) { Text("应用") } },
             dismissButton = { TextButton({ editIndex = -1 }) { Text("取消") } })
+    }
+}
+
+@Composable
+private fun TtsVoicePicker(speaker: Int, enabled: Boolean, select: (Int) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val isMale = speaker in KokoroVoices.male
+    val range = if (isMale) KokoroVoices.male else KokoroVoices.female
+    Text("Kokoro 中文 · 24 kHz")
+    Chips(listOf("女声", "男声"), if (isMale) "男声" else "女声") { group ->
+        if (enabled && (group == "男声") != isMale) {
+            select(if (group == "男声") KokoroVoices.male.first else KokoroVoices.female.first)
+        }
+    }
+    Box {
+        OutlinedButton(onClick = { expanded = true }, enabled = enabled) {
+            Text("选择音色 · " + KokoroVoices.label(speaker))
+        }
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }, modifier = Modifier.heightIn(max = 300.dp)) {
+            range.forEach { id ->
+                DropdownMenuItem(text = { Text(KokoroVoices.label(id)) }, onClick = {
+                    expanded = false
+                    if (id != speaker) select(id)
+                })
+            }
+        }
     }
 }
 

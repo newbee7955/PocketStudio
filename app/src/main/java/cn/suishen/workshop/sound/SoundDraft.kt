@@ -7,7 +7,7 @@ import org.json.JSONObject
 internal data class SoundDraft(
     val title: String,
     val text: String = "",
-    val voice: String = "10",
+    val voice: String = KokoroVoices.female.first.toString(),
     val speed: String = "1.0",
     val path: String = "",
     val sourceName: String = "",
@@ -21,8 +21,23 @@ internal data class SoundDraft(
     val upstreamId: String = "",
     val upstreamVersion: Long = 0,
     val originalAudioPath: String = "",
-    val language: String = "中英混合"
+    val language: String = "中英混合",
+    val ttsModel: String = KokoroVoices.version,
 ) {
+    val synthesisVoice: Int
+        get() = if (KokoroVoices.belongsToModel(ttsModel)) {
+            voice.toIntOrNull()?.takeIf(KokoroVoices::isChinese) ?: KokoroVoices.female.first
+        } else KokoroVoices.female.first
+
+    val recordedVoiceLabel: String
+        get() = if (KokoroVoices.belongsToModel(ttsModel)) "Kokoro · " + KokoroVoices.label(synthesisVoice)
+        else if (ttsModel == KokoroVoices.legacyVersion) "AISHELL-3 · 音色 $voice"
+        else "${ttsModel.substringBefore(" · ")} · 音色 $voice"
+
+    fun forSynthesis(text: String = this.text, speaker: Int = synthesisVoice, speed: String = this.speed) =
+        copy(text = text, voice = speaker.toString(), speed = speed, ttsModel = KokoroVoices.version,
+            path = "", rate = 0, duration = 0, analyzed = false)
+
     fun json(id: String): String = JSONObject().apply {
         put("title", title)
         put("text", if (id == "asr") cues.joinToString("\n") { it.text } else text)
@@ -30,7 +45,7 @@ internal data class SoundDraft(
         put("originalAudioPath", if (id == "asr") path else originalAudioPath)
         put("language", language)
         put("modelVersion", when (id) {
-            "tts" -> "vits-icefall-zh-aishell3 · 5511d651b784 · sherpa-onnx 2.0.3"
+            "tts" -> ttsModel
             "asr" -> "zipformer-bilingual-zh-en-2023-02-16 · sherpa-onnx 2.0.3"
             else -> "YAMNet 10c95ea3eb9a · LiteRT 1.4.2"
         })
@@ -61,11 +76,21 @@ internal data class SoundDraft(
             val events = j.optJSONArray("events") ?: JSONArray()
             val title = when (id) { "tts" -> "台词试音"; "env" -> "声音事件记录"; else -> "片场字幕" }
             val incomingPath = input.optString("audioPath").ifBlank { upstream?.mediaPath.orEmpty() }
+            val path = j.optString("audioPath", existing?.mediaPath ?: if (id == "tts") "" else incomingPath)
+            val savedModel = j.optString("modelVersion")
+            val hasRecording = id == "tts" && path.isNotBlank()
+            val ttsModel = if (hasRecording) savedModel.ifBlank { KokoroVoices.legacyVersion } else KokoroVoices.version
+            val voice = when {
+                id != "tts" -> j.optString("voice", "10")
+                hasRecording && !KokoroVoices.belongsToModel(ttsModel) -> j.optString("voice", "10")
+                KokoroVoices.belongsToModel(savedModel) -> j.optInt("voice", -1).takeIf(KokoroVoices::isChinese)?.toString()
+                else -> null
+            }
             return SoundDraft(
                 title = j.optString("title", existing?.title ?: title),
                 text = j.optString("text", input.optString("text")),
-                voice = j.optString("voice", "10"), speed = j.optString("speed", "1.0"),
-                path = j.optString("audioPath", existing?.mediaPath ?: if (id == "tts") "" else incomingPath),
+                voice = voice ?: KokoroVoices.female.first.toString(), speed = j.optString("speed", "1.0"),
+                ttsModel = ttsModel, path = path,
                 sourceName = j.optString("sourceName", upstream?.title.orEmpty()),
                 duration = j.optLong("durationMs"), rate = j.optInt("sampleRate"),
                 cues = (0 until segments.length()).mapNotNull { i -> segments.optJSONObject(i)?.let { SoundRules.Cue(it.optLong("startMs"), it.optLong("endMs"), it.optString("text")) } },
